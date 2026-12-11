@@ -1,0 +1,71 @@
+{
+  "id": "Block.WideFunction",
+  "name": "Wide Function Block",
+  "category": "Block Schematics",
+  "referencePrefix": "B",
+  "showsReference": false,
+  "defaultValue": "Function",
+  "centeredValue": true,
+  "primitives": [
+    {
+      "kind": "Polygon",
+      "points": [
+        [
+          -40,
+          -20
+        ],
+        [
+          40,
+          -20
+        ],
+        [
+          40,
+          20
+        ],
+        [
+          -40,
+          20
+        ]
+      ],
+      "filled": true
+    },
+    {
+      "kind": "Line",
+      "points": [
+        [
+          -50,
+          0
+        ],
+        [
+          -40,
+          0
+        ]
+      ]
+    },
+    {
+      "kind": "Line",
+      "points": [
+        [
+          40,
+          0
+        ],
+        [
+          50,
+          0
+        ]
+      ]
+    }
+  ],
+  "terminals": [
+    {
+      "name": "in",
+      "x": -50,
+      "y": 0
+    },
+    {
+      "name": "out",
+      "x": 50,
+      "y": 0
+    }
+  ]
+}

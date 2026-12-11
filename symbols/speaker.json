@@ -1,0 +1,17 @@
+{
+  "id": "Speaker",
+  "name": "Speaker",
+  "category": "Passives",
+  "referencePrefix": "SPK",
+  "showsReference": true,
+  "terminals": [
+    {"name": "+", "x": -20, "y": -10},
+    {"name": "-", "x": -20, "y": 10}
+  ],
+  "primitives": [
+    {"kind": "Line", "points": [[-20, -10], [-4, -10]]},
+    {"kind": "Line", "points": [[-20, 10], [-4, 10]]},
+    {"kind": "Polygon", "points": [[-4, -10], [6, -10], [20, -17], [20, 17], [6, 10], [-4, 10]], "filled": true},
+    {"kind": "Line", "points": [[6, -10], [6, 10]]}
+  ]
+}

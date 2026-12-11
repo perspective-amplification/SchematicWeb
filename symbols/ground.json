@@ -1,0 +1,69 @@
+{
+  "id": "Ground",
+  "name": "Earth",
+  "category": "Signals/Grounds",
+  "referencePrefix": "GND",
+  "showsReference": false,
+  "primitives": [
+    {
+      "kind": "Line",
+      "points": [
+        [
+          0,
+          -20
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "kind": "Line",
+      "points": [
+        [
+          -10,
+          0
+        ],
+        [
+          10,
+          0
+        ]
+      ]
+    },
+    {
+      "kind": "Line",
+      "points": [
+        [
+          -6,
+          4
+        ],
+        [
+          6,
+          4
+        ]
+      ]
+    },
+    {
+      "kind": "Line",
+      "points": [
+        [
+          -2,
+          8
+        ],
+        [
+          2,
+          8
+        ]
+      ]
+    }
+  ],
+  "terminals": [
+    {
+      "name": "1",
+      "x": 0,
+      "y": -20
+    }
+  ],
+  "defaultPropertyJustification": "middle"
+}

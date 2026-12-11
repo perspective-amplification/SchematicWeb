@@ -1,0 +1,18 @@
+{
+  "id": "Switch.SPST",
+  "name": "SPST Switch",
+  "category": "Switches",
+  "referencePrefix": "SW",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Line","points":[[-20,0],[-8,0]]},
+    {"kind":"Line","points":[[-8,0],[7,-7]]},
+    {"kind":"Circle","points":[[-8,0]],"radius":1.8,"filled":true},
+    {"kind":"Line","points":[[8,0],[20,0]]},
+    {"kind":"Circle","points":[[8,0]],"radius":1.8,"filled":true}
+  ],
+  "terminals": [
+    {"name":"1","x":-20,"y":0},
+    {"name":"2","x":20,"y":0}
+  ]
+}

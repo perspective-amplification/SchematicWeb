@@ -1,0 +1,165 @@
+{
+  "categories": [
+    {
+      "name": "Passives",
+      "symbols": [
+        "resistor.json",
+        "capacitor.json",
+        "electrolytic-capacitor.json",
+        "potentiometer.json",
+        "preset-resistor.json",
+        "inductor.json",
+        "speaker.json"
+      ]
+    },
+    {
+      "name": "Semiconductors",
+      "children": [
+        {
+          "name": "Diodes",
+          "symbols": [
+            "diode.json",
+            "schottky-diode.json",
+            "zener-diode.json",
+            "led.json"
+          ]
+        },
+        {
+          "name": "Transistors",
+          "symbols": [
+            "pnp.json",
+            "npn.json",
+            "n-channel-jfet.json",
+            "p-channel-jfet.json",
+            "n-channel-mosfet.json",
+            "p-channel-mosfet.json"
+          ]
+        },
+        {
+          "name": "ICs",
+          "children": [
+            {
+              "name": "Op Amps",
+              "symbols": [
+                "opamp-grid10.json",
+                "opamp-no-supplies.json",
+                "ota-with-supplies.json",
+                "ota-with-supplies-bias-above.json",
+                "ota-no-supplies.json",
+                "ota-no-supplies-bias-above.json"
+              ]
+            },
+            {
+              "name": "Buffers",
+              "symbols": [
+                "darlington-buffer-lm13700.json"
+              ]
+            },
+            {
+              "name": "Power Management",
+              "symbols": [
+                "switched-capacitor-inverter.json",
+                "switched-capacitor-inverter-no-pin-numbers.json",
+                "three-terminal-regulator.json"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Signals",
+      "children": [
+        {
+          "name": "Power Rails",
+          "symbols": [
+            "rail-vcc.json"
+          ]
+        },
+        {
+          "name": "Grounds",
+          "symbols": [
+            "ground.json",
+            "ground-chassis.json",
+            "ground-signal.json"
+          ]
+        },
+        {
+          "name": "Ports",
+          "symbols": [
+            "port-input.json",
+            "port-output.json",
+            "port-bidirectional.json"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Connectors",
+      "symbols": [
+        "jack.json",
+        "barrel-jack-55.json",
+        "barrel-jack-55-switched.json",
+        "mono-jack-635.json",
+        "mono-jack-635-switched.json",
+        "stereo-jack-635.json",
+        "stereo-jack-635-switched.json",
+        "jumper-header-1x2.json",
+        "jumper-header-1x3.json",
+        "jumper-header-2x3.json"
+      ]
+    },
+    {
+      "name": "Switches",
+      "symbols": [
+        "switch-spst.json",
+        "switch-spdt.json"
+      ]
+    },
+    {
+      "name": "Block Schematics",
+      "symbols": [
+        "block-buffer.json",
+        "block-function.json",
+        "block-function-wide.json",
+        "block-function-directional.json",
+        "block-function-generic.json",
+        "block-function-inverse.json",
+        "block-summing-node.json",
+        "block-inverting-summing-node.json",
+        "block-distortion.json",
+        "block-differential-amplifier.json"
+      ],
+      "children": [
+        {
+          "name": "Filters",
+          "symbols": [
+            "block-high-pass.json",
+            "block-low-pass.json",
+            "block-band-pass.json",
+            "block-band-stop.json",
+            "block-variable-high-pass.json",
+            "block-variable-low-pass.json",
+            "block-variable-band-pass.json",
+            "block-variable-band-stop.json"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Valves",
+      "symbols": [
+        "valve-triode-with-heaters.json",
+        "valve-triode-no-heaters.json",
+        "valve-pentode-with-heaters.json",
+        "valve-pentode-no-heaters.json",
+        "valve-pentode-cathode-suppressor-with-heaters.json",
+        "valve-pentode-cathode-suppressor-no-heaters.json",
+        "valve-beam-tetrode-with-heaters.json",
+        "valve-beam-tetrode-no-heaters.json",
+        "valve-diode-with-heaters.json",
+        "valve-diode-no-heaters.json"
+      ]
+    }
+  ]
+}

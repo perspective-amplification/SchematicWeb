@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (c) 2026 Oliver Gardiner -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SchematicWeb</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header>
+    <h1>SchematicWeb</h1>
+    <div role="group" aria-label="Project">
+      <button id="open">Open project</button>
+      <input id="file" type="file" accept=".schematic,application/json" hidden>
+      <button id="sample">Open RC example</button>
+      <button id="save" disabled>Download project</button>
+      <button id="export" disabled>Export SVG</button>
+    </div>
+    <div role="group" aria-label="Editing">
+      <button id="undo" disabled>Undo</button>
+      <button id="redo" disabled>Redo</button>
+      <button id="fit" disabled>Fit drawing</button>
+    </div>
+  </header>
+  <main>
+    <section aria-label="Drawing area">
+      <svg id="viewport" aria-label="Schematic drawing" viewBox="0 0 400 260">
+        <defs><pattern id="grid" patternUnits="userSpaceOnUse">
+          <circle r="0.6" fill="#afbcc7"></circle>
+        </pattern></defs>
+        <rect id="grid-area" fill="url(#grid)" width="0"></rect>
+        <g id="artwork"></g>
+        <g id="overlays"></g>
+      </svg>
+      <p id="empty">Open a Schematic project or try the RC low-pass example.</p>
+    </section>
+    <aside>
+      <h2>Properties</h2>
+      <p id="selection">Select a component to edit its value.</p>
+      <form id="inspector" hidden>
+        <label for="value">Value</label>
+        <input id="value" type="text">
+        <button type="submit">Apply</button>
+      </form>
+      <p class="controls">Drag a component to move it. Drag the background to pan. Scroll to zoom.</p>
+    </aside>
+  </main>
+  <footer>
+    <output id="status" role="status">Ready</output>
+    <details id="warnings" hidden><summary>File warnings</summary><ul id="warning-list"></ul></details>
+    <span id="draft" role="status"></span>
+  </footer>
+  <dialog id="recovery">
+    <h2>Recover your drawing</h2>
+    <p id="recovery-detail"></p>
+    <div>
+      <button id="restore">Restore</button>
+      <button id="discard">Discard draft</button>
+    </div>
+  </dialog>
+</body>
+</html>

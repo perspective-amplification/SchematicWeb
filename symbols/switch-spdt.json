@@ -1,0 +1,21 @@
+{
+  "id": "Switch.SPDT",
+  "name": "SPDT Switch",
+  "category": "Switches",
+  "referencePrefix": "SW",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Line","points":[[-20,0],[-8,0]]},
+    {"kind":"Line","points":[[-8,0],[7,-10]]},
+    {"kind":"Circle","points":[[-8,0]],"radius":1.8,"filled":true},
+    {"kind":"Line","points":[[8,-10],[20,-10]]},
+    {"kind":"Circle","points":[[8,-10]],"radius":1.8,"filled":true},
+    {"kind":"Line","points":[[8,10],[20,10]]},
+    {"kind":"Circle","points":[[8,10]],"radius":1.8,"filled":true}
+  ],
+  "terminals": [
+    {"name":"common","x":-20,"y":0},
+    {"name":"throw1","x":20,"y":-10},
+    {"name":"throw2","x":20,"y":10}
+  ]
+}

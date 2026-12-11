@@ -1,0 +1,71 @@
+{
+  "id": "Block.Function",
+  "name": "Function Block",
+  "category": "Block Schematics",
+  "referencePrefix": "B",
+  "showsReference": false,
+  "defaultValue": "Function",
+  "centeredValue": true,
+  "primitives": [
+    {
+      "kind": "Polygon",
+      "points": [
+        [
+          -20,
+          -20
+        ],
+        [
+          20,
+          -20
+        ],
+        [
+          20,
+          20
+        ],
+        [
+          -20,
+          20
+        ]
+      ],
+      "filled": true
+    },
+    {
+      "kind": "Line",
+      "points": [
+        [
+          -30,
+          0
+        ],
+        [
+          -20,
+          0
+        ]
+      ]
+    },
+    {
+      "kind": "Line",
+      "points": [
+        [
+          20,
+          0
+        ],
+        [
+          30,
+          0
+        ]
+      ]
+    }
+  ],
+  "terminals": [
+    {
+      "name": "in",
+      "x": -30,
+      "y": 0
+    },
+    {
+      "name": "out",
+      "x": 30,
+      "y": 0
+    }
+  ]
+}

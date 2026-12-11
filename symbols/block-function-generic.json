@@ -1,0 +1,19 @@
+{
+  "id": "Block.GenericFunction",
+  "name": "Generic Function Block",
+  "category": "Block Schematics",
+  "referencePrefix": "B",
+  "showsReference": false,
+  "defaultValue": "f(v)",
+  "centeredValue": true,
+  "primitives": [
+    {"kind":"Polygon","points":[[-20,-20],[20,-20],[20,20],[-20,20]],"filled":true},
+    {"kind":"Line","points":[[-30,0],[-20,0]]},
+    {"kind":"Line","points":[[20,0],[30,0]]},
+    {"kind":"Polyline","points":[[24,-3],[29,0],[24,3]]}
+  ],
+  "terminals": [
+    {"name":"in","x":-30,"y":0},
+    {"name":"out","x":30,"y":0}
+  ]
+}

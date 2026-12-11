@@ -1,0 +1,20 @@
+{
+  "id": "Block.InvertingSummingNode",
+  "name": "Inverting Summing Node",
+  "category": "Block Schematics",
+  "referencePrefix": "B",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Polygon","points":[[-20,-20],[20,-20],[20,20],[-20,20]],"filled":true},
+    {"kind":"Line","points":[[-30,-10],[-20,-10]]},
+    {"kind":"Line","points":[[-30,10],[-20,10]]},
+    {"kind":"Line","points":[[20,0],[30,0]]},
+    {"kind":"Line","points":[[-15,0],[-7,0]]},
+    {"kind":"Polyline","points":[[15,-12],[-4,-12],[5,0],[-4,12],[15,12]]}
+  ],
+  "terminals": [
+    {"name":"in1","x":-30,"y":-10},
+    {"name":"in2","x":-30,"y":10},
+    {"name":"out","x":30,"y":0}
+  ]
+}

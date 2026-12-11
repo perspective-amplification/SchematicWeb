@@ -1,0 +1,22 @@
+{
+  "id": "Block.Distortion",
+  "name": "Distortion",
+  "category": "Block Schematics",
+  "referencePrefix": "B",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Polygon","points":[[-20,-20],[20,-20],[20,20],[-20,20]],"filled":true},
+    {"kind":"Line","points":[[-30,0],[-20,0]]},
+    {"kind":"Line","points":[[20,0],[30,0]]},
+    {"kind":"Polyline","points":[[-7,-5],[-7,-13],[7,-13],[7,-5]]},
+    {"kind":"Polyline","points":[[-7,5],[-7,13],[7,13],[7,5]]},
+    {"kind":"Polygon","points":[[-12,-5],[-2,-5],[-7,5]],"filled":false},
+    {"kind":"Line","points":[[-12,5],[-2,5]]},
+    {"kind":"Polygon","points":[[2,5],[12,5],[7,-5]],"filled":false},
+    {"kind":"Line","points":[[2,-5],[12,-5]]}
+  ],
+  "terminals": [
+    {"name":"in","x":-30,"y":0},
+    {"name":"out","x":30,"y":0}
+  ]
+}

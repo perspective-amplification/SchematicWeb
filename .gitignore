@@ -1,0 +1,11 @@
+/build/
+/build-*/
+/dist/
+/coverage/
+/node_modules/
+/.vscode/
+/.idea/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

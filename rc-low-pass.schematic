@@ -1,0 +1,538 @@
+{
+    "formatVersion": 15,
+    "grid": {
+        "spacing": 10
+    },
+    "components": [
+        {
+            "id": 1,
+            "kind": "Jack",
+            "x": 40,
+            "y": 0,
+            "rotation": 0,
+            "mirrored": true,
+            "propertyBlockJustification": "left",
+            "properties": [
+                {
+                    "id": "reference",
+                    "value": "J1",
+                    "visible": true
+                },
+                {
+                    "id": "value",
+                    "value": "Input",
+                    "visible": true
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "kind": "Resistor",
+            "x": 100,
+            "y": 0,
+            "rotation": 0,
+            "mirrored": false,
+            "propertyBlockJustification": "left",
+            "properties": [
+                {
+                    "id": "reference",
+                    "value": "R1",
+                    "visible": true
+                },
+                {
+                    "id": "value",
+                    "value": "10k",
+                    "visible": true
+                }
+            ]
+        },
+        {
+            "id": 3,
+            "kind": "Capacitor",
+            "x": 160,
+            "y": 40,
+            "rotation": 90,
+            "mirrored": false,
+            "propertyBlockJustification": "left",
+            "propertyBlockOffset": {
+                "x": 14,
+                "y": -14
+            },
+            "properties": [
+                {
+                    "id": "reference",
+                    "value": "C1",
+                    "visible": true
+                },
+                {
+                    "id": "value",
+                    "value": "10n",
+                    "visible": true
+                }
+            ]
+        },
+        {
+            "id": 4,
+            "kind": "Ground",
+            "x": 200,
+            "y": 100,
+            "rotation": 0,
+            "mirrored": false,
+            "propertyBlockJustification": "left",
+            "properties": [
+                {
+                    "id": "reference",
+                    "value": "GND1",
+                    "visible": false
+                },
+                {
+                    "id": "value",
+                    "value": "",
+                    "visible": true
+                }
+            ]
+        },
+        {
+            "id": 5,
+            "kind": "Jack",
+            "x": 240,
+            "y": 0,
+            "rotation": 0,
+            "mirrored": false,
+            "propertyBlockJustification": "left",
+            "properties": [
+                {
+                    "id": "reference",
+                    "value": "J2",
+                    "visible": true
+                },
+                {
+                    "id": "value",
+                    "value": "Output",
+                    "visible": true
+                }
+            ]
+        }
+    ],
+    "nodes": [
+        {
+            "id": 1,
+            "x": 160,
+            "y": 0
+        }
+    ],
+    "wires": [
+        {
+            "id": 1,
+            "points": [
+                [
+                    60,
+                    0
+                ],
+                [
+                    80,
+                    0
+                ]
+            ],
+            "start": {
+                "component": 1,
+                "terminal": 0
+            },
+            "end": {
+                "component": 2,
+                "terminal": 0
+            }
+        },
+        {
+            "id": 2,
+            "points": [
+                [
+                    120,
+                    0
+                ],
+                [
+                    160,
+                    0
+                ]
+            ],
+            "start": {
+                "component": 2,
+                "terminal": 1
+            },
+            "end": {
+                "node": 1
+            }
+        },
+        {
+            "id": 3,
+            "points": [
+                [
+                    160,
+                    0
+                ],
+                [
+                    160,
+                    20
+                ]
+            ],
+            "start": {
+                "node": 1
+            },
+            "end": {
+                "component": 3,
+                "terminal": 0
+            }
+        },
+        {
+            "id": 4,
+            "points": [
+                [
+                    160,
+                    0
+                ],
+                [
+                    220,
+                    0
+                ]
+            ],
+            "start": {
+                "node": 1
+            },
+            "end": {
+                "component": 5,
+                "terminal": 0
+            }
+        },
+        {
+            "id": 5,
+            "points": [
+                [
+                    160,
+                    60
+                ],
+                [
+                    160,
+                    70
+                ],
+                [
+                    200,
+                    70
+                ],
+                [
+                    200,
+                    80
+                ]
+            ],
+            "start": {
+                "component": 3,
+                "terminal": 1
+            },
+            "end": {
+                "component": 4,
+                "terminal": 0
+            }
+        }
+    ],
+    "notes": [
+        {
+            "id": 1,
+            "x": 40,
+            "y": -60,
+            "text": "RC low-pass",
+            "width": 120,
+            "justification": "left",
+            "fillColor": "none",
+            "outlineColor": "none"
+        }
+    ],
+    "symbols": [
+        {
+            "category": "Passives",
+            "id": "Capacitor",
+            "name": "Capacitor",
+            "primitives": [
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            -20,
+                            0
+                        ],
+                        [
+                            -5,
+                            0
+                        ]
+                    ]
+                },
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            5,
+                            0
+                        ],
+                        [
+                            20,
+                            0
+                        ]
+                    ]
+                },
+                {
+                    "fillColor": "black",
+                    "filled": true,
+                    "kind": "Polygon",
+                    "points": [
+                        [
+                            -5,
+                            -10
+                        ],
+                        [
+                            -2,
+                            -10
+                        ],
+                        [
+                            -2,
+                            10
+                        ],
+                        [
+                            -5,
+                            10
+                        ]
+                    ]
+                },
+                {
+                    "fillColor": "black",
+                    "filled": true,
+                    "kind": "Polygon",
+                    "points": [
+                        [
+                            2,
+                            -10
+                        ],
+                        [
+                            5,
+                            -10
+                        ],
+                        [
+                            5,
+                            10
+                        ],
+                        [
+                            2,
+                            10
+                        ]
+                    ]
+                }
+            ],
+            "referencePrefix": "C",
+            "showsReference": true,
+            "terminals": [
+                {
+                    "name": "1",
+                    "x": -20,
+                    "y": 0
+                },
+                {
+                    "name": "2",
+                    "x": 20,
+                    "y": 0
+                }
+            ]
+        },
+        {
+            "id": "Ground",
+            "name": "Earth",
+            "category": "Signals/Grounds",
+            "referencePrefix": "GND",
+            "showsReference": false,
+            "primitives": [
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            0,
+                            -20
+                        ],
+                        [
+                            0,
+                            0
+                        ]
+                    ]
+                },
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            -10,
+                            0
+                        ],
+                        [
+                            10,
+                            0
+                        ]
+                    ]
+                },
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            -6,
+                            4
+                        ],
+                        [
+                            6,
+                            4
+                        ]
+                    ]
+                },
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            -2,
+                            8
+                        ],
+                        [
+                            2,
+                            8
+                        ]
+                    ]
+                }
+            ],
+            "terminals": [
+                {
+                    "name": "1",
+                    "x": 0,
+                    "y": -20
+                }
+            ],
+            "defaultPropertyJustification": "middle"
+        },
+        {
+            "id": "Jack",
+            "name": "Input/Output Jack",
+            "category": "Connectors",
+            "referencePrefix": "J",
+            "showsReference": true,
+            "primitives": [
+                {
+                    "kind": "Circle",
+                    "points": [
+                        [
+                            0,
+                            0
+                        ]
+                    ],
+                    "radius": 10
+                },
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            -20,
+                            0
+                        ],
+                        [
+                            -10,
+                            0
+                        ]
+                    ]
+                },
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            10,
+                            0
+                        ],
+                        [
+                            20,
+                            0
+                        ]
+                    ]
+                }
+            ],
+            "terminals": [
+                {
+                    "name": "tip",
+                    "x": -20,
+                    "y": 0
+                },
+                {
+                    "name": "sleeve",
+                    "x": 20,
+                    "y": 0
+                }
+            ]
+        },
+        {
+            "category": "Passives",
+            "id": "Resistor",
+            "name": "Resistor",
+            "primitives": [
+                {
+                    "filled": true,
+                    "kind": "Polygon",
+                    "points": [
+                        [
+                            -10,
+                            -5
+                        ],
+                        [
+                            10,
+                            -5
+                        ],
+                        [
+                            10,
+                            5
+                        ],
+                        [
+                            -10,
+                            5
+                        ]
+                    ]
+                },
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            -20,
+                            0
+                        ],
+                        [
+                            -10,
+                            0
+                        ]
+                    ]
+                },
+                {
+                    "kind": "Line",
+                    "points": [
+                        [
+                            10,
+                            0
+                        ],
+                        [
+                            20,
+                            0
+                        ]
+                    ]
+                }
+            ],
+            "referencePrefix": "R",
+            "showsReference": true,
+            "terminals": [
+                {
+                    "name": "1",
+                    "x": -20,
+                    "y": 0
+                },
+                {
+                    "name": "2",
+                    "x": 20,
+                    "y": 0
+                }
+            ]
+        }
+    ]
+}

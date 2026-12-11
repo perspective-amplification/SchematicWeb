@@ -1,0 +1,30 @@
+{
+  "id": "JumperHeader.2x3",
+  "name": "2 x 3-Pin Jumper Header",
+  "category": "Connectors",
+  "referencePrefix": "JP",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Polygon","points":[[-10,-17],[10,-17],[10,17],[-10,17]],"filled":true},
+    {"kind":"Line","points":[[-7,-10],[-20,-10]]},
+    {"kind":"Polygon","points":[[-7,-12],[-3,-12],[-3,-8],[-7,-8]],"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[7,-10],[20,-10]]},
+    {"kind":"Polygon","points":[[3,-12],[7,-12],[7,-8],[3,-8]],"filled":false},
+    {"kind":"Line","points":[[-7,0],[-20,0]]},
+    {"kind":"Polygon","points":[[-7,-2],[-3,-2],[-3,2],[-7,2]],"filled":false},
+    {"kind":"Line","points":[[7,0],[20,0]]},
+    {"kind":"Polygon","points":[[3,-2],[7,-2],[7,2],[3,2]],"filled":false},
+    {"kind":"Line","points":[[-7,10],[-20,10]]},
+    {"kind":"Polygon","points":[[-7,8],[-3,8],[-3,12],[-7,12]],"filled":false},
+    {"kind":"Line","points":[[7,10],[20,10]]},
+    {"kind":"Polygon","points":[[3,8],[7,8],[7,12],[3,12]],"filled":false}
+  ],
+  "terminals": [
+    {"name":"1","x":-20,"y":-10},
+    {"name":"2","x":20,"y":-10},
+    {"name":"3","x":-20,"y":0},
+    {"name":"4","x":20,"y":0},
+    {"name":"5","x":-20,"y":10},
+    {"name":"6","x":20,"y":10}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "JumperHeader.1x3",
+  "name": "3-Pin Jumper Header",
+  "category": "Connectors",
+  "referencePrefix": "JP",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Polygon","points":[[-8,-17],[8,-17],[8,17],[-8,17]],"filled":true},
+    {"kind":"Line","points":[[2,-10],[20,-10]]},
+    {"kind":"Polygon","points":[[-2,-12],[2,-12],[2,-8],[-2,-8]],"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[2,0],[20,0]]},
+    {"kind":"Polygon","points":[[-2,-2],[2,-2],[2,2],[-2,2]],"filled":false},
+    {"kind":"Line","points":[[2,10],[20,10]]},
+    {"kind":"Polygon","points":[[-2,8],[2,8],[2,12],[-2,12]],"filled":false}
+  ],
+  "terminals": [
+    {"name":"1","x":20,"y":-10},
+    {"name":"2","x":20,"y":0},
+    {"name":"3","x":20,"y":10}
+  ]
+}

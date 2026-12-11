@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 Oliver Gardiner */
+:root {
+  font: 15px/1.45 system-ui, sans-serif;
+  color: #192b3b;
+  background: #eef2f5;
+}
+* { box-sizing: border-box; }
+body { display: grid; min-height: 100vh; min-height: 100dvh; grid-template-rows: auto 1fr auto; margin: 0; }
+header, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem; }
+header { background: #162b3c; color: #fff; border-bottom: 3px solid #2b887a; }
+h1 { font-size: 1.2rem; margin: 0 0.45rem 0 0; letter-spacing: 0.025em; }
+h2 { font-size: 1rem; margin: 0 0 0.75rem; }
+header div { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+button, input { font: inherit; }
+button { background: #fff; color: #163147; border: 1px solid #91a5b5; border-radius: 0.35rem; padding: 0.35rem 0.65rem; cursor: pointer; }
+button:hover:enabled { background: #d9f0ed; }
+button:disabled { opacity: 0.56; cursor: default; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; min-height: 27rem; }
+section { background: white; position: relative; min-height: 22rem; }
+#viewport { width: 100%; height: 100%; position: absolute; touch-action: none; user-select: none; cursor: grab; }
+#viewport:active { cursor: grabbing; }
+#overlays .hit { cursor: move; }
+#empty { position: absolute; inset: 40% 1rem auto; text-align: center; pointer-events: none; color: #405c6e; }
+aside { border-left: 1px solid #bdcad4; padding: 1rem; }
+form input { display: block; width: 100%; padding: 0.35rem; margin: 0.25rem 0 0.6rem; border: 1px solid #91a5b5; border-radius: 0.3rem; }
+.controls { color: #405c6e; font-size: 0.9rem; }
+footer { border-top: 1px solid #bdcad4; font-size: 0.9rem; justify-content: space-between; }
+[data-error] { color: #983823; }
+dialog { max-width: min(26rem, 92vw); border: 1px solid #91a5b5; border-radius: 0.5rem; padding: 1.25rem; }
+dialog::backdrop { background: #192b3b80; }
+@media (max-width: 660px) {
+  main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  aside { border-left: 0; border-top: 1px solid #bdcad4; }
+}
