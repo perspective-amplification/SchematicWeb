@@ -13,6 +13,7 @@
   <header>
     <h1>SchematicWeb</h1>
     <div role="group" aria-label="Project">
+      <button id="new">New drawing</button>
       <button id="open">Open project</button>
       <input id="file" type="file" accept=".schematic,application/json" hidden>
       <button id="sample">Open RC example</button>
@@ -20,6 +21,8 @@
       <button id="export" disabled>Export SVG</button>
     </div>
     <div role="group" aria-label="Editing">
+      <button id="select-tool" aria-pressed="true">Select</button>
+      <button id="wire-tool" aria-pressed="false" disabled>Draw wire</button>
       <button id="undo" disabled>Undo</button>
       <button id="redo" disabled>Redo</button>
       <button id="fit" disabled>Fit drawing</button>
@@ -38,6 +41,12 @@
       <p id="empty">Open a Schematic project or try the RC low-pass example.</p>
     </section>
     <aside>
+      <h2>Symbols</h2>
+      <label for="symbol">Choose a symbol</label>
+      <select id="symbol" disabled><option value="">Loading symbols…</option></select>
+      <button id="place" aria-pressed="false" disabled>Add to canvas</button>
+      <label for="spacing">Grid spacing</label>
+      <input id="spacing" type="number" min="0" step="any" disabled>
       <h2>Properties</h2>
       <p id="selection">Select a component to edit its value.</p>
       <form id="inspector" hidden>
@@ -45,7 +54,12 @@
         <input id="value" type="text">
         <button type="submit">Apply</button>
       </form>
-      <p class="controls">Drag a component to move it. Drag the background to pan. Scroll to zoom.</p>
+      <div id="object-actions" hidden>
+        <button id="rotate">Rotate</button>
+        <button id="mirror">Flip horizontally</button>
+        <button id="delete">Delete</button>
+      </div>
+      <p class="controls" id="tool-help">Drag a component or wire segment to move it. Drag the background to pan. Scroll to zoom.</p>
     </aside>
   </main>
   <footer>

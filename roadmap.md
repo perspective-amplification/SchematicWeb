@@ -1,6 +1,6 @@
 # SchematicWeb roadmap
 
-The [prototype](docs/design/prototype-plan.md) and local Stage 1 compatibility work are implemented. The [editor design](docs/design/editor.md) records the current behaviour and verification.
+The [prototype](docs/design/prototype-plan.md), Stage 1 file compatibility and Stage 2 wiring and placement are implemented. The [editor design](docs/design/editor.md) records the current behaviour and verification.
 
 Keep the prototype's static deployment model. Ship HTML, CSS, native JavaScript modules, SVG and symbol data. Use browser APIs for editing, file exchange and local recovery. Development checks may use Node's built-in test runner and a static server. A released copy should run from ordinary static hosting without an application server, npm install, bundling, Qt or WebAssembly.
 
@@ -46,4 +46,4 @@ Release the static app in parallel with Qt. Switch the default editor after you 
 
 ## Next approval
 
-Review and approve the Stage 2 wiring and placement scope before implementation. Keep v15 as the shared write format through the pilot. Review any future format change, choice of public recovery origin, or decision to retire the Qt CLI separately.
+Review and approve the Stage 3 layout and publishing scope before implementation. Keep v15 as the shared write format through the pilot. Review any future format change, choice of public recovery origin, or decision to retire the Qt CLI separately.

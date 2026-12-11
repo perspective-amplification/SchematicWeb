@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { junctions, moveComponent, readDocument } from '../document.mjs';
+import { junctions, readDocument } from '../document.mjs';
+import { moveComponent } from '../editing.mjs';
 import { layoutClosure, loadBundledSymbols } from '../symbol-library.mjs';
 
 const source = JSON.parse(await readFile(new URL('../rc-low-pass.schematic', import.meta.url)));
@@ -75,10 +76,11 @@ test('repairs use endpoint identities and preserve embedded artwork', () => {
   assert.deepEqual(loaded.warnings, ['Recalculated the start of wire 1.', 'Discarded unreferenced node 9.']);
   assert.deepEqual(loaded.doc.wires[0].points[0], [60, 0]);
   assert.equal(loaded.doc.symbols.find(({ id }) => id === 'Resistor').primitives[0].fillColor, 'black');
-  const moved = moveComponent(loaded.doc, 3, 170, 40);
+  const moved = moveComponent(loaded.doc, 3, 170, 40).doc;
   assert.deepEqual(readDocument(structuredClone(moved)).doc, moved);
-  assert.deepEqual(moved.wires.map(({ start, end }) => ({ start, end })),
-    source.wires.map(({ start, end }) => ({ start, end })));
+  const terminalEndpoints = (project) => project.wires.flatMap(({start, end}) => [start, end])
+    .filter((endpoint) => 'component' in endpoint);
+  assert.deepEqual(terminalEndpoints(moved), terminalEndpoints(source));
 });
 
 test('rejects invalid endpoint references, routes, styles and artwork', () => {

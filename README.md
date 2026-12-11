@@ -2,7 +2,7 @@
 
 SchematicWeb is a dependency-free browser editor for presentation-quality guitar pedal schematics. It is an early-stage companion to the Qt editor and uses the same `.schematic` format.
 
-Open projects from versions 1–15, move a component, edit a value, undo or redo, download a v15 copy and export standard SVG. The editor includes 74 symbols and saves one browser-local recovery draft after committed edits. Try **Open RC example** for a drawing with a wired capacitor and a three-way junction.
+Create a drawing from a blank grid, place and transform symbols, draw and reshape wires, and undo or redo edits. Open projects from versions 1–15, download a v15 copy and export standard SVG. The editor includes 74 symbols and saves one browser-local recovery draft after committed edits. Try **Open RC example** for a drawing with a wired capacitor and a three-way junction.
 
 ## Build and run
 
@@ -20,7 +20,7 @@ Run the compatibility checks with Node.js 22 or later.
 node --test
 ```
 
-See the [editor design](docs/design/editor.md) for file behaviour and verification, and the [roadmap](roadmap.md) for the remaining editor stages.
+See the [editor design](docs/design/editor.md) for controls, file behaviour and verification, and the [roadmap](roadmap.md) for the remaining editor stages.
 
 ## Licence
 

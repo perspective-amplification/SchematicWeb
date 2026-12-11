@@ -10,8 +10,8 @@ const position = (value) => value && number(value.x) && number(value.y);
 const justification = (value) => ['left', 'middle', 'right'].includes(value);
 const color = (value) => typeof value === 'string' && /^(?:none|#[\da-fA-F]{6}|#[\da-fA-F]{8})$/.test(value);
 const singleLine = (value) => typeof value === 'string' && !/[\r\n\0\u2028\u2029]/.test(value);
-const near = (a, b) => Math.abs(a - b) <= 1e-9;
-const same = (a, b) => near(a[0], b[0]) && near(a[1], b[1]);
+export const near = (a, b) => Math.abs(a - b) <= 1e-9;
+export const same = (a, b) => near(a[0], b[0]) && near(a[1], b[1]);
 
 function require(condition, message) {
   if (!condition) throw new Error(message);
@@ -36,7 +36,7 @@ export function transform(part, [x, y]) {
 export const property = (part, name) => part.properties.find((item) => item.id === name);
 export const endpointKey = (end) => 'node' in end ? `n:${end.node}` : `c:${end.component}:${end.terminal}`;
 
-function endpointPosition(end, parts, symbols, nodes) {
+export function endpointPosition(end, parts, symbols, nodes) {
   require(end && typeof end === 'object', 'Missing wire endpoint.');
   if ('node' in end) {
     const node = nodes.get(end.node);
@@ -49,14 +49,14 @@ function endpointPosition(end, parts, symbols, nodes) {
   return transform(part, [terminal.x, terminal.y]);
 }
 
-function axis(a, b) {
+export function axis(a, b) {
   if (same(a, b)) return -1;
   if (near(a[1], b[1])) return 0;
   if (near(a[0], b[0])) return 1;
   return -1;
 }
 
-function validRoute(points) {
+export function validRoute(points) {
   if (!list(points) || points.length < 2 || !points.every(point)) return false;
   for (let i = 1; i < points.length; i++) {
     const direction = axis(points[i - 1], points[i]);
@@ -203,92 +203,6 @@ export function readDocument(doc, bundled) {
   migrateStyle(doc, version);
   doc.formatVersion = 15;
   return { doc, version, warnings };
-}
-
-function onRoute(target, points) {
-  return points.slice(1).some((end, i) => {
-    const start = points[i];
-    const direction = axis(start, end);
-    return direction >= 0 && target[1 - direction] === start[1 - direction] &&
-      target[direction] >= Math.min(start[direction], end[direction]) &&
-      target[direction] <= Math.max(start[direction], end[direction]);
-  });
-}
-
-function simplify(points) {
-  const route = [];
-  for (const next of points) {
-    if (route.length && same(route.at(-1), next)) continue;
-    const a = route.at(-2);
-    const b = route.at(-1);
-    const direction = a ? axis(a, b) : -1;
-    if (direction >= 0 && axis(b, next) === direction &&
-        (b[direction] - a[direction]) * (next[direction] - b[direction]) > 0) route.pop();
-    route.push(next);
-  }
-  return route;
-}
-
-function reroute(points, start, end) {
-  const oldAxis = axis(points[0], points[1]);
-  const lastAxis = axis(points.at(-2), points.at(-1));
-  if (points.length === 2) {
-    // Preserve a short lead on the original axis at both ends of a straight wire.
-    const middle = (start[oldAxis] + end[oldAxis]) / 2;
-    const first = [...start];
-    const last = [...end];
-    first[oldAxis] = middle;
-    last[oldAxis] = middle;
-    return simplify([start, first, last, end]);
-  }
-  if (points.length === 3) {
-    const bend = [...start];
-    bend[oldAxis] = end[oldAxis];
-    return simplify([start, bend, end]);
-  }
-  const first = [...points[1]];
-  const last = [...points.at(-2)];
-  first[1 - oldAxis] = start[1 - oldAxis];
-  last[1 - lastAxis] = end[1 - lastAxis];
-  return simplify([start, first, ...points.slice(2, -2), last, end]);
-}
-
-export function moveComponent(doc, component, x, y) {
-  const next = structuredClone(doc);
-  const part = next.components.find((item) => item.id === component);
-  const symbols = new Map(next.symbols.map((symbol) => [symbol.id, symbol]));
-  const terminals = symbols.get(part.kind).terminals;
-  const grid = doc.grid.spacing;
-  part.x = Math.round(x / grid) * grid;
-  part.y = Math.round(y / grid) * grid;
-  require(position(part), 'Invalid snapped position.');
-  const original = doc.components.find((item) => item.id === component);
-  if (part.x === original.x && part.y === original.y) return doc;
-
-  for (const terminal of terminals) {
-    const target = transform(part, [terminal.x, terminal.y]);
-    const touchesWire = doc.wires.some((wire) => wire.start.component !== component &&
-      wire.end.component !== component && onRoute(target, wire.points));
-    const touchesTerminal = doc.components.some((other) => other.id !== component &&
-      symbols.get(other.kind).terminals.some((pin) => same(target, transform(other, [pin.x, pin.y]))));
-    require(!touchesWire && !touchesTerminal, 'Move would touch an unrelated connection.');
-  }
-
-  for (const wire of next.wires) {
-    const here = (end) => {
-      const pin = terminals[end.terminal];
-      return transform(part, [pin.x, pin.y]);
-    };
-    const movingStart = wire.start.component === component;
-    const movingEnd = wire.end.component === component;
-    if (!movingStart && !movingEnd) continue;
-    const start = movingStart ? here(wire.start) : wire.points[0];
-    const end = movingEnd ? here(wire.end) : wire.points.at(-1);
-    const route = reroute(wire.points, start, end);
-    require(validRoute(route), 'Move would create an invalid wire route.');
-    wire.points = route;
-  }
-  return next;
 }
 
 export function junctions(doc) {
