@@ -2,8 +2,11 @@
 // Copyright (c) 2026 Oliver Gardiner
 import { axis, property, readDocument } from './document.mjs';
 import { addConnection, blankDocument, changeGrid, connectionAt, deleteSelection, editComponent, extendRoute,
-  moveComponent, moveWireSegment, placeComponent, snapPoint, terminalSites, wireHit } from './editing.mjs';
+  moveComponent, moveWireSegment, placeComponent, snapPoint, terminalSites, transformSelection, wireHit } from './editing.mjs';
 import { drawing, exportSvg, svg } from './drawing.mjs';
+import { defaultAppearance } from './hand-drawn.mjs';
+import { addNote, copyFragment, emptySelection, fragmentFormat, pasteFragment, selectionSize,
+  updateNote, updateProperties } from './layout.mjs';
 import { loadBundledSymbols } from './symbol-library.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -15,8 +18,7 @@ const undo = [];
 const redo = [];
 let doc;
 let sourceName;
-let selected;
-let selectedWire;
+let selection = emptySelection();
 let gesture;
 let camera;
 let tool = 'select';
@@ -27,6 +29,25 @@ let storageKnown = false;
 let opening = false;
 let bundledSymbols;
 let palette;
+let clipboard = '';
+let appearance = structuredClone(defaultAppearance);
+let appearanceDraft;
+const appearanceKey = 'schematicweb.appearance.v1';
+try {
+  const saved = JSON.parse(localStorage.getItem(appearanceKey));
+  if (saved && ['standard', 'hand-drawn'].includes(saved.style) &&
+      ['individual', 'consistent'].includes(saved.variation) && [1, 2].includes(saved.strokes) &&
+      Number.isFinite(saved.looseness) && saved.looseness >= 0 && saved.looseness <= 3 &&
+      ['standard','hand-drawn'].every((style) => typeof saved[style]?.family === 'string' &&
+        ['labels', 'notes'].every((field) => Number.isInteger(saved[style][field]) &&
+          saved[style][field] >= 1 && saved[style][field] <= 72))) appearance = saved;
+} catch {
+  // Appearance preferences are optional.
+}
+
+const textTarget = (target) => target?.closest?.('input, textarea, select, [contenteditable]');
+const pickedParts = () => doc?.components.filter(({id}) => selection.components.includes(id)) ?? [];
+const pickedNote = () => selectionSize(selection) === 1 ? doc?.notes.find(({id}) => id === selection.notes[0]) : undefined;
 
 function report(message, error = false) {
   byId('status').textContent = message;
@@ -70,7 +91,7 @@ window.addEventListener('storage', (event) => {
 });
 
 function refresh() {
-  for (const id of ['save', 'export', 'fit', 'wire-tool', 'spacing']) byId(id).disabled = !doc;
+  for (const id of ['save', 'export', 'fit', 'wire-tool', 'note-tool', 'spacing', 'paste']) byId(id).disabled = !doc;
   byId('undo').disabled = !undo.length;
   byId('redo').disabled = !redo.length;
   byId('empty').hidden = Boolean(doc);
@@ -79,22 +100,83 @@ function refresh() {
   byId('place').draggable = Boolean(palette);
   byId('select-tool').setAttribute('aria-pressed', tool === 'select');
   byId('wire-tool').setAttribute('aria-pressed', tool === 'wire');
+  byId('note-tool').setAttribute('aria-pressed', tool === 'note');
   byId('place').setAttribute('aria-pressed', tool === 'place');
   viewport.dataset.tool = tool;
-  const part = doc?.components.find((item) => item.id === selected);
-  const wire = doc?.wires.find((item) => item.id === selectedWire);
-  byId('inspector').hidden = !part;
-  byId('object-actions').hidden = !part && !wire;
-  byId('rotate').hidden = !part;
-  byId('mirror').hidden = !part;
-  byId('selection').textContent = part ? property(part, 'reference').value || part.kind :
-    wire ? 'Wire selected' : 'Select a component to edit its value.';
-  byId('value').value = part ? property(part, 'value').value : '';
+  const parts = pickedParts();
+  const note = pickedNote();
+  const count = selectionSize(selection);
+  byId('inspector').hidden = !parts.length;
+  byId('note-inspector').hidden = !note;
+  byId('object-actions').hidden = !count;
+  byId('selection').textContent = count > 1 ? `${count} objects selected` : parts.length ?
+    property(parts[0], 'reference').value : note ? 'Text note selected' :
+      count ? 'Wire selected' : 'Select an object on the canvas.';
+  if (parts.length) showProperties(parts);
+  if (note) {
+    for (const [id, field] of Object.entries({ text: 'text', width: 'width', align: 'justification', fill: 'fillColor', outline: 'outlineColor' })) {
+      byId(`note-${id}`).value = note[field];
+    }
+  }
   byId('tool-help').textContent = {
-    select: 'Drag a component or wire segment to move it. Drag the background to pan. Scroll to zoom.',
+    select: 'Drag to move or box-select. Middle-drag to pan. Scroll to zoom.',
     place: 'Click the grid to place the chosen symbol. Press Escape to select.',
     wire: 'Click a terminal, junction or wire to start or connect. Click empty space for a corner, or double-click to finish a free end. Press Escape to cancel.',
+    note: 'Click the grid to place a text note. Press Escape to cancel.',
   }[tool];
+}
+
+function showProperties(parts) {
+  const rows = byId('property-rows');
+  rows.replaceChildren();
+  for (const entry of parts[0].properties) {
+    const group = parts.map((part) => property(part, entry.id));
+    if (parts.length > 1 && (entry.id === 'reference' || group.some((item) => !item || item.name !== entry.name))) continue;
+    const row = document.createElement('div');
+    row.className = 'property-row';
+    row.dataset.propertyId = entry.id;
+    const title = entry.name || (entry.id === 'reference' ? 'Reference' : 'Value');
+    const value = document.createElement('input');
+    value.id = entry.id === 'value' || entry.id === 'reference' ? entry.id : `property-${entry.id}`;
+    value.dataset.field = 'value';
+    value.value = group.every((item) => item.value === entry.value) ? entry.value : '';
+    if (!value.value && group.some((item) => item.value)) value.placeholder = 'Multiple values';
+    value.oninput = () => { value.dataset.changed = 'true'; };
+    const label = document.createElement('label');
+    label.htmlFor = value.id;
+    label.textContent = title;
+    row.append(label, value);
+    const visibleLabel = document.createElement('label');
+    const visible = document.createElement('input');
+    visible.type = 'checkbox';
+    visible.dataset.field = 'visible';
+    visible.checked = entry.visible;
+    visible.indeterminate = group.some((item) => item.visible !== entry.visible);
+    visible.onchange = () => { visible.dataset.changed = 'true'; };
+    visibleLabel.append(visible, 'Show on drawing');
+    row.append(visibleLabel);
+    if (entry.name && parts.length === 1) {
+      const nameLabel = document.createElement('label');
+      nameLabel.textContent = 'Property name';
+      const name = document.createElement('input');
+      name.value = entry.name;
+      name.dataset.field = 'name';
+      nameLabel.append(name);
+      const remove = document.createElement('button');
+      remove.textContent = 'Remove property';
+      remove.type = 'button';
+      remove.onclick = () => editProperties([{ id: entry.id, remove: true }]);
+      row.append(nameLabel, remove);
+    }
+    rows.append(row);
+  }
+  const justification = parts[0].propertyBlockJustification;
+  byId('block-align').value = parts.every((part) => part.propertyBlockJustification === justification) ? justification : '';
+  byId('new-property').hidden = parts.length !== 1;
+  byId('property-name').value = '';
+  const centred = parts.length === 1 && doc.symbols.find(({id}) => id === parts[0].kind)?.centeredValue;
+  byId('value-size-row').hidden = !centred;
+  byId('value-size').value = parts[0].valueFontSize ?? 0;
 }
 
 const toolOverlay = svg('g', { 'pointer-events': 'none' });
@@ -106,6 +188,12 @@ function hitTolerance() {
 
 function drawToolOverlay() {
   toolOverlay.replaceChildren();
+  if (gesture?.box) {
+    const { x, y, width, height, crossing } = gesture.box;
+    toolOverlay.append(svg('rect', { x, y, width, height, fill: crossing ? '#20866d18' : '#3268a418',
+      stroke: crossing ? '#20866d' : '#3268a4', 'stroke-dasharray': crossing ? '5 3' : 'none',
+      'vector-effect': 'non-scaling-stroke' }));
+  }
   if (!doc || tool === 'select') return;
   const scale = hitTolerance() / 7;
   if (tool === 'wire') {
@@ -130,20 +218,58 @@ function drawToolOverlay() {
     'vector-effect': 'non-scaling-stroke' }));
 }
 
-function draw(model = doc, selection = selected) {
-  if (!model) return;
-  artwork.replaceChildren(drawing(model, artwork));
+function worldBounds(item) {
+  const {x, y, width, height} = item.getBBox();
+  const matrix = viewport.getScreenCTM().inverse().multiply(item.getScreenCTM());
+  const bounds = [[x,y],[x+width,y],[x,y+height],[x+width,y+height]]
+    .map(([cx,cy]) => new DOMPoint(cx,cy).matrixTransform(matrix));
+  const left = Math.min(...bounds.map((p) => p.x)), top = Math.min(...bounds.map((p) => p.y));
+  return { x: left, y: top, width: Math.max(...bounds.map((p) => p.x)) - left,
+    height: Math.max(...bounds.map((p) => p.y)) - top };
+}
+
+function hitBox(bounds, data, active, padding = 2) {
+  return svg('rect', { x: bounds.x - padding, y: bounds.y - padding, width: bounds.width + 2 * padding,
+    height: bounds.height + 2 * padding, ...data, fill: 'transparent', class: 'hit',
+    stroke: active ? '#247e83' : 'none', 'stroke-dasharray': '3 2', 'vector-effect': 'non-scaling-stroke' });
+}
+
+function drawSelection(model = doc, active = selection) {
   overlays.replaceChildren();
-  const wire = model.wires.find(({id}) => id === selectedWire);
-  if (wire) overlays.append(svg('polyline', { points: wire.points.join(' '), fill: 'none',
-    stroke: '#247e83', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }));
-  for (const group of artwork.querySelectorAll('[data-component]')) {
-    const { x, y, width, height } = group.getBBox();
-    const component = Number(group.dataset.component);
-    overlays.append(svg('rect', { x: x - 3, y: y - 3, width: width + 6, height: height + 6,
-      fill: 'transparent', class: 'hit', 'data-component': component,
-      stroke: component === selection ? '#247e83' : 'none', 'stroke-dasharray': '3 2' }));
+  for (const wire of model.wires.filter(({id}) => active.wires.includes(id))) {
+    overlays.append(svg('polyline', { points: wire.points.join(' '), fill: 'none',
+      stroke: '#247e83', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }));
   }
+  for (const item of artwork.querySelectorAll('[data-component]')) {
+    const id = Number(item.dataset.component);
+    const selected = active.components.includes(id);
+    overlays.append(hitBox(worldBounds(item.querySelector('[data-glyph]')), { 'data-component': id }, selected));
+    for (const label of item.querySelectorAll(':scope > text')) {
+      overlays.append(hitBox(worldBounds(label), { 'data-component': id }, selected));
+    }
+    const block = item.querySelector('[data-property-block]');
+    if (block) overlays.append(hitBox(worldBounds(block), { 'data-component': id, 'data-label': '' }, selected));
+  }
+  for (const item of artwork.querySelectorAll('[data-note]')) {
+    const id = Number(item.dataset.note);
+    const activeNote = active.notes.includes(id);
+    const box = worldBounds(item);
+    overlays.append(hitBox(box, { 'data-note': id }, activeNote, 0));
+    if (activeNote && selectionSize(active) === 1) {
+      const size = hitTolerance();
+      for (const edge of ['left', 'right']) overlays.append(svg('rect', {
+        x: (edge === 'left' ? box.x : box.x + box.width) - size / 2,
+        y: box.y + (box.height - size) / 2, width: size, height: size, fill: 'white', stroke: '#247e83',
+        'vector-effect': 'non-scaling-stroke', class: 'hit resize', 'data-note': id, 'data-edge': edge,
+      }));
+    }
+  }
+}
+
+function draw(model = doc, active = selection) {
+  if (!model) return;
+  artwork.replaceChildren(drawing(model, artwork, appearance));
+  drawSelection(model, active);
   drawToolOverlay();
 }
 
@@ -182,11 +308,10 @@ function fit() {
 }
 
 function activate(parsed, name, restored = false) {
-  draw(parsed.doc, null);
+  selection = emptySelection();
+  draw(parsed.doc, selection);
   doc = parsed.doc;
   sourceName = name;
-  selected = undefined;
-  selectedWire = undefined;
   tool = 'select';
   wireDraft = undefined;
   undo.length = 0;
@@ -206,13 +331,17 @@ function activate(parsed, name, restored = false) {
   report(`${restored ? 'Restored' : 'Opened'} ${name}.${migration}`);
 }
 
-function commit(next, message) {
+function retainSelection(candidate, project) {
+  return Object.fromEntries(Object.keys(candidate).map((type) =>
+    [type, candidate[type].filter((id) => project[type].some((item) => item.id === id))]));
+}
+
+function commit(next, message, after = selection) {
   if (next === doc) return;
-  undo.push(doc);
+  undo.push({ doc, selection });
   redo.length = 0;
   doc = next;
-  if (!doc.components.some(({id}) => id === selected)) selected = undefined;
-  if (!doc.wires.some(({id}) => id === selectedWire)) selectedWire = undefined;
+  selection = retainSelection(after, doc);
   void persistDraft();
   setCamera(camera);
   draw();
@@ -222,10 +351,10 @@ function commit(next, message) {
 
 function travel(from, to, message) {
   if (gesture || !from.length) return;
-  to.push(doc);
-  doc = from.pop();
-  selected = undefined;
-  selectedWire = undefined;
+  to.push({ doc, selection });
+  const state = from.pop();
+  doc = state.doc;
+  selection = state.selection;
   wireDraft = undefined;
   setCamera(camera);
   void persistDraft();
@@ -311,10 +440,7 @@ function selectTool(next) {
   if (gesture) return;
   tool = next;
   wireDraft = undefined;
-  if (next !== 'select') {
-    selected = undefined;
-    selectedWire = undefined;
-  }
+  if (next !== 'select') selection = emptySelection();
   draw();
   refresh();
 }
@@ -322,24 +448,55 @@ function selectTool(next) {
 function placeAt(point, kind = byId('symbol').value) {
   try {
     const result = placeComponent(doc, palette, kind, point);
-    selected = result.id;
     const warning = result.skipped.length ? ` Left ${result.skipped.join(', ')} unconnected at an ambiguous or occupied site.` : '';
-    commit(result.doc, `Placed component.${warning}`);
+    commit(result.doc, `Placed component.${warning}`, { ...emptySelection(), components: [result.id] });
   } catch (error) {
     report(error.message, true);
   }
 }
 
+function selectionPivot() {
+  const parts = pickedParts();
+  if (parts.length === 1 && selectionSize(selection) === 1) return [parts[0].x, parts[0].y];
+  const bounds = [];
+  for (const id of selection.components) {
+    const glyph = artwork.querySelector(`[data-component="${id}"] [data-glyph]`);
+    if (glyph) bounds.push(worldBounds(glyph));
+  }
+  for (const id of selection.notes) {
+    const note = artwork.querySelector(`[data-note="${id}"]`);
+    if (note) bounds.push(worldBounds(note));
+  }
+  for (const wire of doc.wires) {
+    if (selection.wires.includes(wire.id)) bounds.push(...wire.points.map(([x,y]) => ({ x,y,width:0,height:0 })));
+  }
+  const extent = (axis, length) => {
+    let low = Infinity, high = -Infinity;
+    for (const item of bounds) {
+      low = Math.min(low, item[axis]);
+      high = Math.max(high, item[axis] + item[length]);
+    }
+    return (low + high) / 2;
+  };
+  return [extent('x','width'), extent('y','height')];
+}
+
 function applyTransform(action) {
-  const part = doc?.components.find(({id}) => id === selected);
-  if (!part || gesture) return;
+  if (!doc || !selectionSize(selection) || gesture || tool !== 'select') return;
+  const part = selectionSize(selection) === 1 ? pickedParts()[0] : undefined;
+  if (!part) {
+    try {
+      commit(transformSelection(doc, selection, action, selectionPivot()), 'Transformed selection.');
+    } catch (error) { report(error.message, true); }
+    return;
+  }
   const rotation = {
     clockwise: part.rotation + 90, counterclockwise: part.rotation - 90,
     horizontal: -part.rotation, vertical: 180 - part.rotation,
   }[action];
   const mirrored = ['horizontal', 'vertical'].includes(action) ? !part.mirrored : part.mirrored;
   try {
-    const next = editComponent(doc, selected, { rotation: (rotation + 360) % 360, mirrored });
+    const next = editComponent(doc, part.id, { rotation: (rotation + 360) % 360, mirrored });
     const warning = next.skipped.length ? ` Left ${next.skipped.join(', ')} unconnected.` : '';
     commit(next.doc, `Transformed component.${warning}`);
   } catch (error) {
@@ -355,6 +512,7 @@ byId('new').onclick = () => {
 };
 byId('select-tool').onclick = () => selectTool('select');
 byId('wire-tool').onclick = () => selectTool('wire');
+byId('note-tool').onclick = () => selectTool('note');
 byId('place').onclick = () => {
   if (!doc) byId('new').click();
   if (doc) selectTool('place');
@@ -390,7 +548,7 @@ byId('mirror').onclick = () => applyTransform('horizontal');
 byId('delete').onclick = () => {
   if (!doc || gesture) return;
   try {
-    commit(deleteSelection(doc, { component: selected, wire: selectedWire }), 'Deleted selection.');
+    commit(deleteSelection(doc, selection), 'Deleted selection.', emptySelection());
   } catch (error) {
     report(error.message, true);
   }
@@ -408,26 +566,157 @@ byId('sample').onclick = () => openProject(async () => {
 }, 'rc-low-pass.schematic');
 byId('save').onclick = saveProject;
 byId('export').onclick = () => {
-  const name = sourceName.replace(/(?:\.schematic)?$/i, '.svg');
-  download(exportSvg(doc, viewport), 'image/svg+xml', name);
+  const suffix = appearance.style === 'hand-drawn' ? '-hand-drawn.svg' : '.svg';
+  const name = sourceName.replace(/(?:\.schematic)?$/i, suffix);
+  download(exportSvg(doc, viewport, appearance), 'image/svg+xml', name);
   report(`Download requested for ${name}.`);
 };
 byId('fit').onclick = fit;
 byId('undo').onclick = () => travel(undo, redo, 'Undid edit.');
 byId('redo').onclick = () => travel(redo, undo, 'Redid edit.');
+function editProperties(changes, layout, name) {
+  if (!doc || gesture || !selection.components.length) return;
+  try { commit(updateProperties(doc, selection.components, changes, layout, name), 'Updated properties.'); }
+  catch (error) { report(error.message, true); }
+}
+
 byId('inspector').onsubmit = (event) => {
   event.preventDefault();
-  if (gesture) return;
-  const next = structuredClone(doc);
-  const entry = property(next.components.find((part) => part.id === selected), 'value');
-  const value = byId('value').value.trim();
-  if (/[\r\n\0\u2028\u2029]/.test(value)) {
-    report('Component values must be single-line text.', true);
+  const multiple = selection.components.length > 1;
+  const changes = [...byId('property-rows').children].map((row) => {
+    const patch = { id: row.dataset.propertyId };
+    for (const field of row.querySelectorAll('[data-field]')) {
+      if (multiple && !field.dataset.changed) continue;
+      patch[field.dataset.field] = field.type === 'checkbox' ? field.checked : field.value.trim();
+    }
+    return patch;
+  });
+  const layout = { justification: byId('block-align').value };
+  if (!byId('value-size-row').hidden) layout.valueFontSize = byId('value-size').valueAsNumber;
+  editProperties(changes, layout);
+};
+byId('reset-block').onclick = () => editProperties([], { reset: true });
+byId('add-property').onclick = () => editProperties([], {}, byId('property-name').value);
+byId('note-inspector').onsubmit = (event) => {
+  event.preventDefault();
+  const note = pickedNote();
+  if (!note || gesture) return;
+  try {
+    commit(updateNote(doc, note.id, {
+      text: byId('note-text').value,
+      width: byId('note-width').valueAsNumber,
+      justification: byId('note-align').value,
+      fillColor: byId('note-fill').value.trim().toLowerCase(),
+      outlineColor: byId('note-outline').value.trim().toLowerCase(),
+    }), 'Updated text note.');
+  } catch (error) { report(error.message, true); }
+};
+
+function copySelection(cut) {
+  if (!doc || gesture || !selectionSize(selection)) return '';
+  try {
+    clipboard = copyFragment(doc, selection);
+    if (cut) commit(deleteSelection(doc, selection), 'Cut selection.', emptySelection());
+    else report('Copied selection.');
+    return clipboard;
+  } catch (error) {
+    report(error.message, true);
+    return '';
+  }
+}
+
+function pasteSelection(contents) {
+  if (!doc || gesture || !contents) return;
+  try {
+    const result = pasteFragment(doc, contents, cursor ?? [camera.x + camera.width / 2, camera.y + camera.height / 2]);
+    tool = 'select';
+    wireDraft = undefined;
+    commit(result.doc, 'Pasted selection.', result.selection);
+  } catch (error) { report(error.message, true); }
+}
+
+for (const action of ['copy', 'cut']) {
+  byId(action).onclick = () => {
+    const contents = copySelection(action === 'cut');
+    if (contents) navigator.clipboard?.writeText(contents).catch(() => {});
+  };
+  window.addEventListener(action, (event) => {
+    if (textTarget(event.target) || byId('appearance-dialog').open || byId('recovery').open) return;
+    const contents = copySelection(action === 'cut');
+    if (!contents) return;
+    event.preventDefault();
+    event.clipboardData?.setData('text/plain', contents);
+  });
+}
+byId('paste').onclick = async () => {
+  if (clipboard) return pasteSelection(clipboard);
+  try {
+    const contents = await navigator.clipboard?.readText();
+    if (contents) pasteSelection(contents);
+    else report('Copy a schematic selection first.');
+  } catch {
+    report('Use Ctrl+V or Command+V on the canvas to paste from the system clipboard.');
+  }
+};
+window.addEventListener('paste', (event) => {
+  if (!doc || textTarget(event.target) || byId('appearance-dialog').open || byId('recovery').open) return;
+  const contents = event.clipboardData?.getData('text/plain');
+  if (!contents?.includes(`"${fragmentFormat}"`)) return;
+  event.preventDefault();
+  pasteSelection(contents);
+});
+
+function showAppearanceFont() {
+  const font = appearanceDraft[appearanceDraft.style];
+  byId('font-family').value = font.family;
+  byId('label-size').value = font.labels;
+  byId('note-size').value = font.notes;
+  byId('sketch-controls').hidden = appearanceDraft.style !== 'hand-drawn';
+}
+
+function captureAppearance() {
+  const family = byId('font-family').value.trim();
+  const labels = byId('label-size').valueAsNumber, notes = byId('note-size').valueAsNumber;
+  if (!/^[\p{L}\p{N} _-]{1,120}$/u.test(family) || ![labels, notes].every((value) =>
+    Number.isInteger(value) && value >= 1 && value <= 72)) {
+    report('Use an installed font name and whole-number sizes from 1 to 72.', true);
+    return false;
+  }
+  appearanceDraft[appearanceDraft.style] = { family, labels, notes };
+  return true;
+}
+
+byId('appearance').onclick = () => {
+  appearanceDraft = structuredClone(appearance);
+  byId('drawing-style').value = appearance.style;
+  byId('variation').value = appearance.variation;
+  byId('strokes').value = appearance.strokes;
+  byId('looseness').value = appearance.looseness;
+  showAppearanceFont();
+  byId('appearance-dialog').showModal();
+};
+byId('drawing-style').onchange = () => {
+  if (!captureAppearance()) {
+    byId('drawing-style').value = appearanceDraft.style;
     return;
   }
-  if (entry.value === value) return;
-  entry.value = value;
-  commit(next, 'Updated component value.');
+  appearanceDraft.style = byId('drawing-style').value;
+  showAppearanceFont();
+};
+byId('cancel-appearance').onclick = () => byId('appearance-dialog').close();
+byId('appearance-form').onsubmit = (event) => {
+  event.preventDefault();
+  if (!captureAppearance()) return;
+  appearanceDraft.variation = byId('variation').value;
+  appearanceDraft.strokes = Number(byId('strokes').value);
+  appearanceDraft.looseness = byId('looseness').valueAsNumber;
+  appearance = appearanceDraft;
+  byId('appearance-dialog').close();
+  draw();
+  try {
+    localStorage.setItem(appearanceKey, JSON.stringify(appearance));
+    report('Updated drawing appearance.');
+  } catch { report('Updated drawing appearance for this session.', true); }
 };
 
 function worldPoint(event, matrix = viewport.getScreenCTM().inverse()) {
@@ -440,6 +729,16 @@ viewport.addEventListener('click', (event) => {
   cursor = [point.x, point.y];
   if (tool === 'place') {
     if (event.detail < 2) placeAt(cursor);
+    return;
+  }
+  if (tool === 'note') {
+    if (event.detail < 2) {
+      const result = addNote(doc, cursor);
+      tool = 'select';
+      commit(result.doc, 'Added text note.', { ...emptySelection(), notes: [result.id] });
+      byId('note-text').focus();
+      byId('note-text').select();
+    }
     return;
   }
   const hit = connectionAt(doc, cursor, hitTolerance());
@@ -467,52 +766,137 @@ viewport.addEventListener('click', (event) => {
   drawToolOverlay();
 });
 
+function selectionForBox(box, base) {
+  function matches({x,y,width,height}) {
+    const right = x + width, bottom = y + height;
+    const boxRight = box.x + box.width, boxBottom = box.y + box.height;
+    const pad = 0.5;
+    return box.crossing ?
+      right + pad >= box.x && x - pad <= boxRight && bottom + pad >= box.y && y - pad <= boxBottom :
+      x - pad >= box.x && right + pad <= boxRight && y - pad >= box.y && bottom + pad <= boxBottom;
+  }
+  const result = {
+    components: [...artwork.querySelectorAll('[data-component]')].filter((item) => {
+      const glyph = item.querySelector('[data-glyph]');
+      const bounds = [...glyph.children, ...item.querySelectorAll('text')].map(worldBounds);
+      return box.crossing ? bounds.some(matches) : bounds.every(matches);
+    }).map((item) => Number(item.dataset.component)),
+    notes: [...artwork.querySelectorAll('[data-note]')].filter((item) => matches(worldBounds(item)))
+      .map((item) => Number(item.dataset.note)),
+    wires: doc.wires.filter(({points}) => {
+      const segments = points.slice(1).map(([x,y], i) => {
+        const [a,b] = points[i];
+        return { x: Math.min(a,x), y: Math.min(b,y), width: Math.abs(x-a), height: Math.abs(y-b) };
+      });
+      return box.crossing ? segments.some(matches) : segments.every(matches);
+    }).map(({id}) => id),
+  };
+  return Object.fromEntries(Object.keys(result).map((key) => [key, [...new Set([...base[key], ...result[key]])]]));
+}
+
 viewport.addEventListener('pointerdown', (event) => {
   if (!doc || opening || gesture || !event.isPrimary || ![0, 1].includes(event.button)) return;
   if (tool !== 'select' && event.button === 0) return;
   const matrix = viewport.getScreenCTM().inverse();
   const start = worldPoint(event, matrix);
-  const hit = event.target.closest('.hit');
-  const component = event.button === 0 && hit && doc.components.find((part) => part.id === Number(hit.dataset.component));
-  const segment = event.button === 0 && !component && wireHit(doc, [start.x, start.y], hitTolerance());
-  if (event.button === 0) {
-    selected = component?.id;
-    selectedWire = segment?.wire?.id;
-  }
-  if (event.button === 1) event.preventDefault();
-  gesture = { component, segment, matrix, start, camera, pointer: event.pointerId };
+  const before = selection;
+  const primary = event.button === 0;
+  const hit = primary && event.target.closest('.hit');
+  const component = hit && doc.components.find(({id}) => id === Number(hit.dataset.component));
+  const note = hit && doc.notes.find(({id}) => id === Number(hit.dataset.note));
+  const segment = primary && !component && !note && wireHit(doc, [start.x, start.y], hitTolerance());
+  const type = component ? 'components' : note ? 'notes' : segment ? 'wires' : undefined;
+  const id = component?.id ?? note?.id ?? segment?.wire?.id;
+  const additive = event.ctrlKey || event.metaKey;
+  if (type) {
+    const exists = selection[type].includes(id);
+    if (additive) {
+      selection = { ...selection, [type]: exists ? selection[type].filter((key) => key !== id) : [...selection[type], id] };
+      drawSelection();
+      refresh();
+      return;
+    }
+    if (!exists) selection = { ...emptySelection(), [type]: [id] };
+  } else if (primary && !additive) selection = emptySelection();
+  if (!primary) event.preventDefault();
+  const group = type && selectionSize(selection) > 1;
+  const block = component && !group && hit.hasAttribute('data-label') ?
+    artwork.querySelector(`[data-component="${id}"] [data-property-block]`) : undefined;
+  const label = block && [Number(block.dataset.x), Number(block.dataset.y)];
+  gesture = { component, note, edge: hit?.dataset?.edge, label, group, segment, matrix, start, camera,
+    pointer: event.pointerId, screen: [event.clientX, event.clientY], before,
+    mode: !primary ? 'pan' : type ? 'move' : 'box', base: additive ? before : emptySelection() };
   viewport.setPointerCapture(event.pointerId);
-  draw();
+  drawSelection();
   refresh();
 });
 
 viewport.addEventListener('pointermove', (event) => {
   if (gesture?.pointer !== event.pointerId) {
-    if (doc && tool !== 'select') {
+    if (doc) {
       const point = worldPoint(event);
       cursor = [point.x, point.y];
-      drawToolOverlay();
+      if (tool !== 'select') drawToolOverlay();
     }
     return;
   }
   const point = worldPoint(event, gesture.matrix);
   const dx = point.x - gesture.start.x;
   const dy = point.y - gesture.start.y;
-  if (!gesture.component && !gesture.segment) {
+  if (gesture.mode === 'pan') {
     setCamera({ ...gesture.camera, x: gesture.camera.x - dx, y: gesture.camera.y - dy });
     return;
   }
+  if (!gesture.moved && Math.hypot(event.clientX - gesture.screen[0], event.clientY - gesture.screen[1]) < 3) return;
+  gesture.moved = true;
+  if (gesture.mode === 'box') {
+    gesture.box = { x: Math.min(point.x, gesture.start.x), y: Math.min(point.y, gesture.start.y),
+      width: Math.abs(dx), height: Math.abs(dy), crossing: dx < 0 };
+    selection = selectionForBox(gesture.box, gesture.base);
+    drawSelection();
+    drawToolOverlay();
+    return;
+  }
   try {
-    if (gesture.component) {
+    if (gesture.group) {
+      const anchor = gesture.component ?? gesture.note;
+      const origin = anchor ? [anchor.x,anchor.y] : [0,0];
+      const target = snapPoint(doc, [origin[0]+dx, origin[1]+dy]);
+      gesture.preview = transformSelection(doc, selection, 'translate', [0,0],
+        target.map((value,i) => value-origin[i]));
+      gesture.message = 'Moved selection.';
+    } else if (gesture.label) {
+      const [x,y] = snapPoint({ grid: { spacing: 2 } }, [gesture.label[0]+dx, gesture.label[1]+dy]);
+      const part = gesture.component;
+      gesture.preview = { ...doc, components: doc.components.map((item) => item.id === part.id ?
+        { ...item, propertyBlockOffset: { x: x-part.x, y: y-part.y } } : item) };
+      gesture.message = 'Moved label block.';
+    } else if (gesture.note) {
+      const note = gesture.note;
+      if (gesture.edge === 'left') {
+        const [edge] = snapPoint(doc, [note.x + dx, note.y]);
+        const x = Math.min(edge, note.x + note.width - 20);
+        gesture.preview = updateNote(doc, note.id, { x, width: note.x + note.width - x });
+      } else if (gesture.edge === 'right') {
+        const [edge] = snapPoint(doc, [note.x + note.width + dx, note.y]);
+        gesture.preview = updateNote(doc, note.id, { width: Math.max(20, edge-note.x) });
+      } else {
+        const [x,y] = snapPoint(doc, [note.x+dx,note.y+dy]);
+        gesture.preview = updateNote(doc, note.id, {x,y});
+      }
+      gesture.message = gesture.edge ? 'Resized text note.' : 'Moved text note.';
+    } else if (gesture.component) {
       const part = gesture.component;
       const result = moveComponent(doc, part.id, part.x + dx, part.y + dy);
       gesture.preview = result.doc;
-      gesture.warning = result.skipped.length ? ` Left ${result.skipped.join(', ')} unconnected.` : '';
+      const warning = result.skipped.length ? ` Left ${result.skipped.join(', ')} unconnected.` : '';
+      gesture.message = `Moved component.${warning}`;
     } else {
       const { wire, segment } = gesture.segment;
       const a = wire.points[segment];
       const horizontal = axis(a, wire.points[segment + 1]) === 0;
       gesture.preview = moveWireSegment(doc, wire.id, segment, horizontal ? a[1] + dy : a[0] + dx);
+      gesture.message = 'Reshaped wire.';
     }
     gesture.error = undefined;
     draw(gesture.preview);
@@ -525,10 +909,14 @@ viewport.addEventListener('pointermove', (event) => {
 
 function finishGesture(event, cancelled) {
   if (gesture?.pointer !== event.pointerId) return;
-  const { preview, error, segment, warning } = gesture;
+  const { preview, error, message, before, mode } = gesture;
   gesture = undefined;
-  if (!cancelled && preview && preview !== doc) commit(preview, segment ? 'Reshaped wire.' : `Moved component.${warning}`);
-  else draw();
+  if (!cancelled && preview && preview !== doc) commit(preview, message);
+  else {
+    if (cancelled && mode === 'box') selection = before;
+    draw();
+    refresh();
+  }
   if (!cancelled && error) report(error, true);
 }
 
@@ -548,19 +936,29 @@ viewport.addEventListener('wheel', (event) => {
   const scale = width / camera.width;
   setCamera({ x: point.x + (camera.x - point.x) * scale, y: point.y + (camera.y - point.y) * scale,
     width, height: camera.height * scale });
+  drawSelection();
 }, { passive: false });
 window.addEventListener('resize', () => { if (doc && !gesture) fit(); });
 window.addEventListener('keydown', (event) => {
-  if (!doc || byId('recovery').open) return;
+  if (!doc || byId('recovery').open || byId('appearance-dialog').open) return;
   const key = event.key.toLowerCase();
   if (key === 'escape' && gesture) {
     finishGesture({ pointerId: gesture.pointer }, true);
     return;
   }
   if (!event.ctrlKey && !event.metaKey) {
-    if (event.target.closest?.('input, select, textarea')) return;
-    if (key === 'escape') selectTool('select');
+    if (key === 'escape' && textTarget(event.target)) {
+      event.target.blur();
+      refresh();
+    } else if (textTarget(event.target)) return;
+    else if (key === 'escape') selectTool('select');
     else if (key === 'w') selectTool('wire');
+    else if (key === 't') selectTool('note');
+    else if (key === 'f2' && selection.components.length === 1) {
+      event.preventDefault();
+      byId('reference')?.focus();
+      byId('reference')?.select();
+    }
     else if (key === 'delete') byId('delete').click();
     else if (key === 'r') applyTransform(event.shiftKey ? 'counterclockwise' : 'clockwise');
     else if (key === 'h') applyTransform('horizontal');
@@ -570,7 +968,10 @@ window.addEventListener('keydown', (event) => {
   if (key === 's') {
     event.preventDefault();
     saveProject();
-  } else if (['z', 'y'].includes(key) && !event.target.closest?.('input')) {
+  } else if (key === 'enter' && event.target === byId('note-text')) {
+    event.preventDefault();
+    byId('note-inspector').requestSubmit();
+  } else if (['z', 'y'].includes(key) && !textTarget(event.target)) {
     event.preventDefault();
     if (key === 'y' || event.shiftKey) byId('redo').click();
     else byId('undo').click();

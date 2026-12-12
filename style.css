@@ -12,7 +12,7 @@ header { background: #162b3c; color: #fff; border-bottom: 3px solid #2b887a; }
 h1 { font-size: 1.2rem; margin: 0 0.45rem 0 0; letter-spacing: 0.025em; }
 h2 { font-size: 1rem; margin: 0 0 0.75rem; }
 header div { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { background: #fff; color: #163147; border: 1px solid #91a5b5; border-radius: 0.35rem; padding: 0.35rem 0.65rem; cursor: pointer; }
 button:hover:enabled { background: #d9f0ed; }
 button[aria-pressed="true"] { background: #d9f0ed; border-color: #2b887a; }
@@ -22,12 +22,20 @@ section { background: white; position: relative; min-height: 22rem; }
 #viewport { width: 100%; height: 100%; position: absolute; touch-action: none; user-select: none; cursor: grab; }
 #viewport:active { cursor: grabbing; }
 #overlays .hit { cursor: move; }
-#viewport[data-tool="wire"], #viewport[data-tool="place"] { cursor: crosshair; }
-#viewport[data-tool="wire"] .hit, #viewport[data-tool="place"] .hit { pointer-events: none; }
+#viewport[data-tool="wire"], #viewport[data-tool="place"], #viewport[data-tool="note"] { cursor: crosshair; }
+#viewport[data-tool="wire"] .hit, #viewport[data-tool="place"] .hit, #viewport[data-tool="note"] .hit { pointer-events: none; }
+#overlays .resize { cursor: ew-resize; }
 #empty { position: absolute; inset: 40% 1rem auto; text-align: center; pointer-events: none; color: #405c6e; }
 aside { border-left: 1px solid #bdcad4; padding: 1rem; }
 aside label { display: block; }
-aside input, aside select { display: block; width: 100%; padding: 0.35rem; margin: 0.25rem 0 0.6rem; border: 1px solid #91a5b5; border-radius: 0.3rem; background: #fff; }
+aside input, aside select, aside textarea, #appearance-form input, #appearance-form select { display: block; width: 100%; padding: 0.35rem; margin: 0.25rem 0 0.6rem; border: 1px solid #91a5b5; border-radius: 0.3rem; background: #fff; }
+aside input[type="checkbox"] { display: inline-block; width: auto; margin: 0 0.3rem 0 0; }
+.property-row { border-bottom: 1px solid #bdcad4; padding: 0.45rem 0; }
+.property-row button { margin-top: 0.3rem; }
+#inspector > button, #note-inspector > button, #sketch-controls { margin-bottom: 0.5rem; }
+#appearance-form label { display: block; }
+#appearance-dialog { width: min(28rem, 92vw); }
+aside [hidden] { display: none; }
 #place { margin-bottom: 0.75rem; }
 #object-actions button { margin-bottom: 0.35rem; }
 .controls { color: #405c6e; font-size: 0.9rem; }

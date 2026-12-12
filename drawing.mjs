@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Oliver Gardiner
 import { junctions, transform } from './document.mjs';
+import { defaultAppearance, linePath, pathData, primitivePath, sketchPath, symbolSeed } from './hand-drawn.mjs';
 
 const namespace = 'http://www.w3.org/2000/svg';
-const font = 'Segoe UI, sans-serif';
 const measure = document.createElement('canvas').getContext('2d');
 const anchor = { left: 'start', middle: 'middle', right: 'end' };
 
@@ -14,14 +14,25 @@ export function svg(tag, attributes = {}, content) {
   return element;
 }
 
-function textLine(x, y, content, alignment, size) {
+function textLine(x, y, content, alignment, size, font) {
   return svg('text', { x, y, 'text-anchor': anchor[alignment], 'font-size': size,
     'font-family': font, 'xml:space': 'preserve', fill: 'black', stroke: 'none' }, content);
 }
 
-function outline(primitive) {
+function outline(primitive, appearance, seed) {
   const [start, end] = primitive.points ?? [];
   const fill = primitive.filled ? primitive.fillColor ?? 'white' : 'none';
+  if (appearance.style === 'hand-drawn' && appearance.looseness) {
+    const path = primitivePath(primitive);
+    const attributes = { 'fill-rule': primitive.fillRule ?? (primitive.kind === 'Path' ? 'nonzero' : 'evenodd') };
+    const group = svg('g');
+    group.append(svg('path', { ...attributes, fill: ['Line', 'Polyline'].includes(primitive.kind) ? 'none' : fill,
+      d: pathData(sketchPath(path, seed, appearance.looseness)) }));
+    if (appearance.strokes === 2) group.append(svg('path', {
+      fill: 'none', d: pathData(sketchPath(path, seed ^ 0x9e3779b9, appearance.looseness)),
+    }));
+    return group;
+  }
   switch (primitive.kind) {
     case 'Line':
       return svg('line', { x1: start[0], y1: start[1], x2: end[0], y2: end[1] });
@@ -49,10 +60,19 @@ function extents(part, shape) {
   };
 }
 
-function drawComponent(parent, part, symbol) {
+function metrics(size, font) {
+  measure.font = `${size}px ${font}`;
+  const sample = measure.measureText('Mg');
+  const ascent = sample.fontBoundingBoxAscent ?? size * 1.125;
+  const height = Math.ceil(ascent + (sample.fontBoundingBoxDescent ?? size * 0.25));
+  return { ascent, height };
+}
+
+function drawComponent(parent, part, symbol, appearance) {
   const group = svg('g', { 'data-component': part.id });
-  const shape = svg('g', { transform: `translate(${part.x} ${part.y}) rotate(${part.rotation}) scale(${part.mirrored ? -1 : 1} 1)` });
-  shape.append(...symbol.primitives.map(outline));
+  const shape = svg('g', { 'data-glyph': '', transform: `translate(${part.x} ${part.y}) rotate(${part.rotation}) scale(${part.mirrored ? -1 : 1} 1)` });
+  let seed = symbolSeed(symbol.id, part.id, appearance.variation);
+  shape.append(...symbol.primitives.map((primitive) => outline(primitive, appearance, ++seed)));
   group.append(shape);
   parent.append(group);
 
@@ -60,25 +80,31 @@ function drawComponent(parent, part, symbol) {
   const alignment = part.propertyBlockJustification ?? symbol.defaultPropertyJustification ?? 'left';
   const automaticX = { left: left - 0.5, middle: (left + right) / 2, right: right + 0.5 }[alignment];
   const x = part.propertyBlockOffset ? part.x + part.propertyBlockOffset.x : automaticX;
-  let y = part.propertyBlockOffset ? part.y + part.propertyBlockOffset.y : bottom + 4.5;
+  const y = part.propertyBlockOffset ? part.y + part.propertyBlockOffset.y : bottom + 4.5;
+  const block = svg('g', { 'data-property-block': '', 'data-x': x, 'data-y': y });
+  const { family, labels } = appearance[appearance.style];
+  const font = `${family}, sans-serif`;
+  const { ascent, height } = metrics(labels, font);
+  let row = 0;
   for (const item of part.properties) {
     if (!item.visible || !item.value) continue;
     if (item.id === 'value' && symbol.centeredValue) {
-      const size = part.valueFontSize || 8;
-      const label = textLine(part.x, part.y, item.value, 'middle', size);
+      const size = part.valueFontSize || labels;
+      const label = textLine(part.x, part.y, item.value, 'middle', size, font);
       group.append(label);
       const bounds = label.getBBox();
       label.setAttribute('y', 2 * part.y - bounds.y - bounds.height / 2);
       continue;
     }
     const content = item.name ? `${item.name}: ${item.value}` : item.value;
-    group.append(textLine(x, y + 9, content, alignment, 8));
-    y += 11;
+    block.append(textLine(x, y + ascent + row * height, content, alignment, labels, font));
+    row++;
   }
+  if (row) group.append(block);
 }
 
-function wrap(text, width) {
-  measure.font = `10px ${font}`;
+function wrap(text, width, size, font) {
+  measure.font = `${size}px ${font}`;
   const lines = [];
   for (const paragraph of text.split(/\r\n|[\r\n\u2028\u2029]/)) {
     let line = '';
@@ -106,29 +132,39 @@ function noteColor(color) {
   return color.length === 9 ? `#${color.slice(3)}${color.slice(1, 3)}` : color;
 }
 
-function drawNote(note) {
-  const lines = wrap(note.text, Math.max(1, note.width - 8));
-  const group = svg('g');
-  if (note.fillColor !== 'none' || note.outlineColor !== 'none') {
-    group.append(svg('rect', { x: note.x, y: note.y, width: note.width, height: lines.length * 13 + 8,
-      fill: noteColor(note.fillColor), stroke: noteColor(note.outlineColor) }));
-  }
+function drawNote(note, appearance) {
+  const { family, notes } = appearance[appearance.style];
+  const font = `${family}, sans-serif`;
+  const { ascent, height } = metrics(notes, font);
+  const lines = wrap(note.text, Math.max(1, note.width - 8), notes, font);
+  const group = svg('g', { 'data-note': note.id });
+  group.append(svg('rect', { x: note.x, y: note.y, width: note.width, height: lines.length * height + 8,
+    fill: noteColor(note.fillColor), stroke: noteColor(note.outlineColor),
+  }));
   const alignment = note.justification ?? 'left';
   const offset = { left: 4, middle: note.width / 2, right: note.width - 4 }[alignment];
-  lines.forEach((line, row) => group.append(textLine(note.x + offset, note.y + 15 + row * 13, line, alignment, 10)));
+  lines.forEach((line, row) => group.append(textLine(note.x + offset, note.y + 4 + ascent + row * height,
+    line, alignment, notes, font)));
   return group;
 }
 
-export function drawing(doc, target) {
+export function drawing(doc, target, appearance = defaultAppearance) {
   const group = svg('g', { fill: 'none', stroke: 'black', 'stroke-width': 1,
     'stroke-linecap': 'square', 'stroke-linejoin': 'bevel' });
   target.append(group);
   try {
-    for (const wire of doc.wires) group.append(svg('polyline', { points: wire.points.join(' ') }));
+    for (const wire of doc.wires) {
+      if (appearance.style === 'hand-drawn' && appearance.looseness) {
+        const path = linePath(wire.points);
+        const strokes = sketchPath(path, wire.id, appearance.looseness);
+        if (appearance.strokes === 2) strokes.push(...sketchPath(path, wire.id ^ 0x9e3779b9, appearance.looseness));
+        group.append(svg('path', { d: pathData(strokes) }));
+      } else group.append(svg('polyline', { points: wire.points.join(' ') }));
+    }
     for (const [cx, cy] of junctions(doc)) group.append(svg('circle', { cx, cy, r: 2.5, fill: 'black', stroke: 'none' }));
     const symbols = new Map(doc.symbols.map((symbol) => [symbol.id, symbol]));
-    for (const part of doc.components) drawComponent(group, part, symbols.get(part.kind));
-    for (const note of doc.notes) group.append(drawNote(note));
+    for (const part of doc.components) drawComponent(group, part, symbols.get(part.kind), appearance);
+    for (const note of doc.notes) group.append(drawNote(note, appearance));
     return group;
   } catch (error) {
     group.remove();
@@ -136,14 +172,16 @@ export function drawing(doc, target) {
   }
 }
 
-export function exportSvg(doc, viewport) {
-  const group = drawing(doc, viewport);
+export function exportSvg(doc, viewport, appearance) {
+  const group = drawing(doc, viewport, appearance);
   try {
     const { x, y, width, height } = group.getBBox();
     const margin = 10.5; // Include the half-unit stroke outside the geometry bounds.
     const result = svg('svg', { viewBox: `${x - margin} ${y - margin} ${width + 2 * margin} ${height + 2 * margin}`,
       width: width + 2 * margin, height: height + 2 * margin });
-    for (const part of group.querySelectorAll('[data-component]')) part.removeAttribute('data-component');
+    for (const item of group.querySelectorAll('[data-component], [data-glyph], [data-note], [data-property-block]')) {
+      for (const key of Object.keys(item.dataset)) delete item.dataset[key];
+    }
     result.append(group);
     return new XMLSerializer().serializeToString(result) + '\n';
   } finally {

@@ -3,7 +3,7 @@
 import { axis, endpointKey, endpointPosition, near, property, same, transform, validRoute } from './document.mjs';
 import { layoutClosure } from './symbol-library.mjs';
 
-const mapById = (items) => new Map(items.map((item) => [item.id, item]));
+export const mapById = (items) => new Map(items.map((item) => [item.id, item]));
 const sides = ['start', 'end'];
 const otherSide = (side) => side === 'start' ? 'end' : 'start';
 const oriented = (points, side) => side === 'start' ? points : [...points].reverse();
@@ -20,13 +20,13 @@ export const blankDocument = () => ({
 });
 export const snapPoint = (doc, point) => point.map((value) => snapValue(value, doc.grid.spacing));
 
-function nextId(items) {
+export function nextId(items) {
   const id = items.reduce((maximum, item) => Math.max(maximum, item.id), 0) + 1;
   if (id > 0xffffffff) throw new Error('This document has exhausted its available IDs.');
   return id;
 }
 
-function resolvePosition(doc) {
+export function resolvePosition(doc) {
   const parts = mapById(doc.components);
   const symbols = mapById(doc.symbols);
   const nodes = mapById(doc.nodes);
@@ -65,6 +65,7 @@ export function extendRoute(points, target) {
 }
 
 function fitEndpoints(points, start, end, allowAlternate) {
+  if (points.length < 2) throw new Error('The edit would collapse a wire.');
   const changedStart = !same(points[0], start);
   const changedEnd = !same(points.at(-1), end);
   const base = [start, ...points.slice(1, -1), end];
@@ -151,7 +152,7 @@ export function connectionAt(doc, point, tolerance) {
   return routeSite(doc, project(point, a, b, doc.grid.spacing));
 }
 
-function newNode(doc, [x, y]) {
+export function newNode(doc, [x, y]) {
   const id = nextId(doc.nodes);
   doc.nodes.push({ id, x, y });
   return { node: id };
@@ -269,7 +270,7 @@ function mergeThroughNode(doc, groups) {
   return false;
 }
 
-function tidy(doc) {
+export function tidy(doc) {
   const limit = 16 * (doc.wires.length + doc.nodes.length) + 64;
   for (let i = 0; i < limit; i++) {
     const groups = incidentLegs(doc);
@@ -280,7 +281,7 @@ function tidy(doc) {
   return doc;
 }
 
-function attachTerminals(doc, part, ignored) {
+export function attachTerminals(doc, part, ignored) {
   const definition = doc.symbols.find(({id}) => id === part.kind);
   const skipped = [];
   for (const [terminal, {x, y, name}] of definition.terminals.entries()) {
@@ -389,27 +390,95 @@ export function addConnection(doc, startSite, vertices, endSite) {
 
 export function deleteSelection(doc, selected) {
   const next = structuredClone(doc);
-  if (selected.wire) {
-    const index = next.wires.findIndex(({id}) => id === selected.wire);
-    if (index < 0) return doc;
-    next.wires.splice(index, 1);
-    return tidy(next);
-  }
-  const index = next.components.findIndex(({id}) => id === selected.component);
-  if (index < 0) return doc;
+  const parts = new Set(selected.components ?? [selected.component]);
+  const wires = new Set(selected.wires ?? [selected.wire]);
+  const notes = new Set(selected.notes ?? []);
+  next.wires = next.wires.filter(({id}) => !wires.has(id));
+  next.notes = next.notes.filter(({id}) => !notes.has(id));
   const resolve = resolvePosition(next);
   const detached = new Map();
   for (const wire of next.wires) {
     for (const side of sides) {
       const end = wire[side];
-      if (end.component !== selected.component) continue;
-      if (!detached.has(end.terminal)) detached.set(end.terminal, newNode(next, resolve(end)));
-      wire[side] = detached.get(end.terminal);
+      if (!parts.has(end.component) || !('component' in end)) continue;
+      const key = endpointKey(end);
+      if (!detached.has(key)) detached.set(key, newNode(next, resolve(end)));
+      wire[side] = detached.get(key);
     }
   }
-  next.components.splice(index, 1);
+  next.components = next.components.filter(({id}) => !parts.has(id));
+  if (next.components.length === doc.components.length && next.wires.length === doc.wires.length &&
+      next.notes.length === doc.notes.length) return doc;
   const symbols = mapById(next.symbols);
   next.symbols = layoutClosure(next.components.map((part) => part.kind), symbols).map((id) => symbols.get(id));
+  return tidy(next);
+}
+
+function stationaryThrough(legs, moving) {
+  const directions = new Set();
+  for (const { wire, side } of legs) {
+    if (moving.has(wire.id)) continue;
+    const [a, b] = oriented(wire.points, side);
+    directions.add(direction(a, b));
+  }
+  return [0, 2].some((dir) => directions.has(dir) && directions.has(dir + 1));
+}
+
+export function transformSelection(doc, selection, action, pivot, delta = [0, 0]) {
+  if (action === 'translate' && same(delta, [0, 0])) return doc;
+  const next = structuredClone(doc);
+  const parts = new Set(selection.components);
+  const notes = new Set(selection.notes);
+  const moving = new Set(selection.wires);
+  const steps = { clockwise: 90, counterclockwise: 270, horizontal: 0, vertical: 180 };
+  const flip = action === 'horizontal' || action === 'vertical';
+  const rotation = steps[action] ?? 0;
+  const map = ([x, y]) => action === 'translate' ? [x + delta[0], y + delta[1]] :
+    transform({ x: pivot[0], y: pivot[1], rotation, mirrored: flip }, [x - pivot[0], y - pivot[1]]);
+  for (const part of next.components) {
+    if (!parts.has(part.id)) continue;
+    [part.x, part.y] = map([part.x, part.y]);
+    part.rotation = (360 + rotation + (flip ? -part.rotation : part.rotation)) % 360;
+    if (flip) part.mirrored = !part.mirrored;
+  }
+  for (const note of next.notes) {
+    if (notes.has(note.id)) [note.x, note.y] = map([note.x, note.y]);
+  }
+  for (const { id, start, end } of doc.wires) {
+    if (parts.has(start.component) && parts.has(end.component)) moving.add(id);
+  }
+  if (!parts.size && !moving.size) return next;
+  const groups = incidentLegs(doc);
+  for (const node of next.nodes) {
+    const legs = groups.get(`n:${node.id}`) ?? [];
+    if (!legs.some(({wire}) => moving.has(wire.id))) continue;
+    if (legs.every(({wire}) => moving.has(wire.id)) || (action === 'translate' && !stationaryThrough(legs, moving))) {
+      [node.x, node.y] = map([node.x, node.y]);
+    }
+  }
+  const resolve = resolvePosition(next);
+  for (const wire of next.wires) {
+    const start = resolve(wire.start), end = resolve(wire.end);
+    const moves = moving.has(wire.id);
+    if (!moves && same(wire.points[0], start) && same(wire.points.at(-1), end)) continue;
+    if (moves) wire.points = compact(wire.points.map(map));
+    if (moves && action === 'translate' && wire.points.length === 2) {
+      const along = axis(...wire.points), across = 1 - along;
+      const corners = [start, end].map((point, i) => {
+        const corner = [...point];
+        corner[across] = wire.points[i][across];
+        return corner;
+      });
+      wire.points = compact([start, ...corners, end]);
+    }
+    wire.points = fitEndpoints(wire.points, start, end, true);
+  }
+  for (const part of next.components) {
+    if (!parts.has(part.id)) continue;
+    const ignored = new Set(next.wires.filter(({start, end}) =>
+      start.component === part.id || end.component === part.id).map(({id}) => id));
+    attachTerminals(next, part, ignored);
+  }
   return tidy(next);
 }
 
@@ -426,21 +495,14 @@ export function moveWireSegment(doc, wireId, segment, coordinate) {
   while (first > 0 && axis(points[first - 1], points[first]) === along) first--;
   while (last + 2 < points.length && axis(points[last + 1], points[last + 2]) === along) last++;
   const touchesEnd = last === points.length - 2;
+  const groups = incidentLegs(next);
   for (const side of sides) {
     if ((side === 'start' && first !== 0) || (side === 'end' && !touchesEnd) ||
         !('node' in wire[side])) continue;
     const nodeId = wire[side].node;
-    const remainingDirections = new Set();
-    for (const stationary of next.wires) {
-      if (stationary === wire) continue;
-      for (const end of sides) {
-        if (stationary[end].node !== nodeId) continue;
-        const [a, b] = oriented(stationary.points, end);
-        remainingDirections.add(direction(a, b));
-      }
+    if (!stationaryThrough(groups.get(`n:${nodeId}`), new Set([wire.id]))) {
+      next.nodes.find(({id}) => id === nodeId)[across === 0 ? 'x' : 'y'] = target;
     }
-    const through = [0, 2].some((dir) => remainingDirections.has(dir) && remainingDirections.has(dir + 1));
-    if (!through) next.nodes.find(({id}) => id === nodeId)[across === 0 ? 'x' : 'y'] = target;
   }
   for (let i = first; i <= last + 1; i++) points[i][across] = target;
   const resolve = resolvePosition(next);

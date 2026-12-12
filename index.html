@@ -23,9 +23,11 @@
     <div role="group" aria-label="Editing">
       <button id="select-tool" aria-pressed="true">Select</button>
       <button id="wire-tool" aria-pressed="false" disabled>Draw wire</button>
+      <button id="note-tool" aria-pressed="false" disabled>Text note</button>
       <button id="undo" disabled>Undo</button>
       <button id="redo" disabled>Redo</button>
       <button id="fit" disabled>Fit drawing</button>
+      <button id="appearance">Appearance</button>
     </div>
   </header>
   <main>
@@ -48,17 +50,41 @@
       <label for="spacing">Grid spacing</label>
       <input id="spacing" type="number" min="0" step="any" disabled>
       <h2>Properties</h2>
-      <p id="selection">Select a component to edit its value.</p>
+      <p id="selection">Select an object on the canvas.</p>
       <form id="inspector" hidden>
-        <label for="value">Value</label>
-        <input id="value" type="text">
-        <button type="submit">Apply</button>
+        <div id="property-rows"></div>
+        <label for="block-align">Label alignment</label>
+        <select id="block-align"><option value="">Mixed</option><option value="left">Left</option><option value="middle">Centre</option><option value="right">Right</option></select>
+        <label id="value-size-row" hidden>Centred value size <input id="value-size" type="number" min="0" max="72" step="1"></label>
+        <button type="submit">Apply properties</button>
+        <button id="reset-block" type="button">Reset label position</button>
+        <div id="new-property">
+          <label for="property-name">New property name</label>
+          <input id="property-name" type="text">
+          <button type="button" id="add-property">Add property</button>
+        </div>
+      </form>
+      <form id="note-inspector" hidden>
+        <label for="note-text">Text</label>
+        <textarea id="note-text" rows="4"></textarea>
+        <label for="note-width">Wrapping width</label>
+        <input id="note-width" type="number" min="20" max="1000000" step="any">
+        <label for="note-align">Alignment</label>
+        <select id="note-align"><option value="left">Left</option><option value="middle">Centre</option><option value="right">Right</option></select>
+        <label for="note-fill">Fill (hex or none)</label>
+        <input id="note-fill" type="text">
+        <label for="note-outline">Outline (hex or none)</label>
+        <input id="note-outline" type="text">
+        <button type="submit">Apply note</button>
       </form>
       <div id="object-actions" hidden>
         <button id="rotate">Rotate</button>
         <button id="mirror">Flip horizontally</button>
+        <button id="copy">Copy</button>
+        <button id="cut">Cut</button>
         <button id="delete">Delete</button>
       </div>
+      <button id="paste" disabled>Paste</button>
       <p class="controls" id="tool-help">Drag a component or wire segment to move it. Drag the background to pan. Scroll to zoom.</p>
     </aside>
   </main>
@@ -67,6 +93,30 @@
     <details id="warnings" hidden><summary>File warnings</summary><ul id="warning-list"></ul></details>
     <span id="draft" role="status"></span>
   </footer>
+  <dialog id="appearance-dialog">
+    <form id="appearance-form" method="dialog">
+      <h2>Drawing appearance</h2>
+      <label for="drawing-style">Style</label>
+      <select id="drawing-style"><option value="standard">Standard</option><option value="hand-drawn">Hand-drawn</option></select>
+      <label for="font-family">Font family</label>
+      <input id="font-family" maxlength="120" required>
+      <label for="label-size">Label size</label>
+      <input id="label-size" type="number" min="1" max="72" step="1" required>
+      <label for="note-size">Note size</label>
+      <input id="note-size" type="number" min="1" max="72" step="1" required>
+      <fieldset id="sketch-controls">
+        <legend>Hand-drawn strokes</legend>
+        <label for="variation">Variation</label>
+        <select id="variation"><option value="individual">Individual</option><option value="consistent">Consistent per symbol</option></select>
+        <label for="strokes">Strokes</label>
+        <select id="strokes"><option value="1">Single</option><option value="2">Double</option></select>
+        <label for="looseness">Looseness</label>
+        <input id="looseness" type="number" min="0" max="3" step="any" required>
+      </fieldset>
+      <button id="apply-appearance" type="submit">Apply appearance</button>
+      <button id="cancel-appearance" type="button">Cancel</button>
+    </form>
+  </dialog>
   <dialog id="recovery">
     <h2>Recover your drawing</h2>
     <p id="recovery-detail"></p>
