@@ -362,6 +362,30 @@ export function moveComponent(doc, component, x, y) {
   return editComponent(doc, component, { x: snappedX, y: snappedY });
 }
 
+export function changeSymbolLayout(doc, id, key, choiceKey) {
+  const next = structuredClone(doc);
+  const part = next.components.find((item) => item.id === id);
+  const symbols = mapById(next.symbols);
+  const before = symbols.get(part.kind);
+  const control = before.layoutControls?.find((item) => item.key === key);
+  const choice = control?.choices.find((item) => item.key === choiceKey);
+  if (!choice || control.current === choiceKey) return doc;
+  const after = symbols.get(choice.symbol);
+  const destinations = new Map(choice.terminals.map(({from,to}) => [from,after.terminals.findIndex((pin) => pin.name===to)]));
+  part.kind = after.id;
+  const resolve = resolvePosition(next);
+  for (const wire of next.wires) {
+    if (wire.start.component !== id && wire.end.component !== id) continue;
+    for (const side of sides) {
+      const end = wire[side];
+      if (end.component === id) end.terminal = destinations.get(before.terminals[end.terminal].name);
+    }
+    wire.points = fitEndpoints(wire.points,resolve(wire.start),resolve(wire.end),true);
+  }
+  next.symbols = layoutClosure(next.components.map((item)=>item.kind),symbols).map((symbol)=>symbols.get(symbol));
+  return tidy(next);
+}
+
 export function addConnection(doc, startSite, vertices, endSite) {
   if (startSite.wire && startSite.wire === endSite.wire) {
     throw new Error('Choose a different wire for the second branch.');

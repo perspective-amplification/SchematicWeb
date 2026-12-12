@@ -74,6 +74,7 @@ export function symbolIndex(definitions) {
         typeof symbol.category !== 'string' || !symbol.category.split('/').every(clean) ||
         typeof symbol.referencePrefix !== 'string' || !symbol.referencePrefix.trim() ||
         typeof symbol.showsReference !== 'boolean' ||
+        (symbol.paletteVisible !== undefined && typeof symbol.paletteVisible !== 'boolean') ||
         (symbol.centeredValue !== undefined && typeof symbol.centeredValue !== 'boolean') ||
         (symbol.defaultValue !== undefined && (typeof symbol.defaultValue !== 'string' ||
           /[\r\n\0\u2028\u2029]/.test(symbol.defaultValue))) ||

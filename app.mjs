@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Oliver Gardiner
 import { axis, property, readDocument } from './document.mjs';
-import { addConnection, blankDocument, changeGrid, connectionAt, deleteSelection, editComponent, extendRoute,
+import { addConnection, blankDocument, changeGrid, changeSymbolLayout, connectionAt, deleteSelection, editComponent, extendRoute,
   moveComponent, moveWireSegment, placeComponent, snapPoint, terminalSites, transformSelection, wireHit } from './editing.mjs';
 import { drawing, exportSvg, svg } from './drawing.mjs';
 import { defaultAppearance } from './hand-drawn.mjs';
+import { setupSymbolWorkflow } from './symbol-workflow.mjs';
 import { addNote, copyFragment, emptySelection, fragmentFormat, pasteFragment, selectionSize,
   updateNote, updateProperties } from './layout.mjs';
 import { loadBundledSymbols } from './symbol-library.mjs';
@@ -29,6 +30,9 @@ let storageKnown = false;
 let opening = false;
 let bundledSymbols;
 let palette;
+let globalPalette;
+const symbolsWorkflow = setupSymbolWorkflow({ getBundled:getLibrary,setPalette,
+  projectSymbols:()=>doc?.symbols ?? [],download,report });
 let clipboard = '';
 let appearance = structuredClone(defaultAppearance);
 let appearanceDraft;
@@ -46,6 +50,7 @@ try {
 }
 
 const textTarget = (target) => target?.closest?.('input, textarea, select, [contenteditable]');
+const modalOpen = () => Boolean(document.querySelector('dialog[open]'));
 const pickedParts = () => doc?.components.filter(({id}) => selection.components.includes(id)) ?? [];
 const pickedNote = () => selectionSize(selection) === 1 ? doc?.notes.find(({id}) => id === selection.notes[0]) : undefined;
 
@@ -113,6 +118,7 @@ function refresh() {
     property(parts[0], 'reference').value : note ? 'Text note selected' :
       count ? 'Wire selected' : 'Select an object on the canvas.';
   if (parts.length) showProperties(parts);
+  showLayouts(count === 1 ? parts[0] : undefined);
   if (note) {
     for (const [id, field] of Object.entries({ text: 'text', width: 'width', align: 'justification', fill: 'fillColor', outline: 'outlineColor' })) {
       byId(`note-${id}`).value = note[field];
@@ -124,6 +130,26 @@ function refresh() {
     wire: 'Click a terminal, junction or wire to start or connect. Click empty space for a corner, or double-click to finish a free end. Press Escape to cancel.',
     note: 'Click the grid to place a text note. Press Escape to cancel.',
   }[tool];
+}
+
+function showLayouts(part) {
+  const rows=byId('layout-choices');
+  rows.replaceChildren();
+  if (!part) return;
+  const symbol=doc.symbols.find(({id})=>id===part.kind);
+  for (const control of symbol.layoutControls ?? []) {
+    const label=document.createElement('label');
+    label.textContent=control.label;
+    const select=document.createElement('select');
+    select.replaceChildren(...control.choices.map(({key,label})=>new Option(label,key)));
+    select.value=control.current;
+    select.onchange=()=>{
+      try { commit(changeSymbolLayout(doc,part.id,control.key,select.value),'Changed symbol layout.'); }
+      catch (error) { select.value=control.current;report(error.message,true); }
+    };
+    label.append(select);
+    rows.append(label);
+  }
 }
 
 function showProperties(parts) {
@@ -316,6 +342,7 @@ function activate(parsed, name, restored = false) {
   wireDraft = undefined;
   undo.length = 0;
   redo.length = 0;
+  if (globalPalette) setPalette(globalPalette);
   fit();
   draw();
   refresh();
@@ -375,9 +402,11 @@ function getLibrary() {
   return bundledSymbols;
 }
 
-async function populatePalette() {
-  try {
-    palette = await getLibrary();
+function setPalette(active) {
+    globalPalette = active;
+    palette = new Map(active);
+    for (const symbol of doc?.symbols ?? []) palette.set(symbol.id,symbol);
+    const previous=byId('symbol').value;
     const groups = new Map();
     for (const symbol of palette.values()) {
       if (symbol.paletteVisible === false) continue;
@@ -389,12 +418,9 @@ async function populatePalette() {
       groups.get(symbol.category).append(new Option(symbol.name, symbol.id));
     }
     byId('symbol').replaceChildren(...groups.values());
+    if ([...byId('symbol').options].some(({value})=>value===previous)) byId('symbol').value=previous;
     byId('symbol').disabled = false;
     refresh();
-  } catch (error) {
-    byId('symbol').replaceChildren(new Option('Symbols unavailable'));
-    report(error.message, true);
-  }
 }
 
 function confirmSwitch() {
@@ -407,10 +433,11 @@ async function openProject(read, name) {
   opening = true;
   try {
     const project = JSON.parse((await read()).replace(/^\uFEFF/, ''));
-    const bundled = [1, 2].includes(project?.formatVersion) ? await getLibrary() : undefined;
+    const bundled = [1, 2].includes(project?.formatVersion) ? await symbolsWorkflow.active() : undefined;
     const parsed = readDocument(project, bundled);
     if (!confirmSwitch()) return;
-    activate(parsed, name);
+    const reviewed = await symbolsWorkflow.reviewProject(parsed);
+    if (reviewed) activate(reviewed, name);
   } catch (error) {
     report(`Could not open ${name}. ${error.message}`, true);
   } finally {
@@ -641,7 +668,7 @@ for (const action of ['copy', 'cut']) {
     if (contents) navigator.clipboard?.writeText(contents).catch(() => {});
   };
   window.addEventListener(action, (event) => {
-    if (textTarget(event.target) || byId('appearance-dialog').open || byId('recovery').open) return;
+    if (textTarget(event.target) || modalOpen()) return;
     const contents = copySelection(action === 'cut');
     if (!contents) return;
     event.preventDefault();
@@ -659,7 +686,7 @@ byId('paste').onclick = async () => {
   }
 };
 window.addEventListener('paste', (event) => {
-  if (!doc || textTarget(event.target) || byId('appearance-dialog').open || byId('recovery').open) return;
+  if (!doc || textTarget(event.target) || modalOpen()) return;
   const contents = event.clipboardData?.getData('text/plain');
   if (!contents?.includes(`"${fragmentFormat}"`)) return;
   event.preventDefault();
@@ -940,7 +967,7 @@ viewport.addEventListener('wheel', (event) => {
 }, { passive: false });
 window.addEventListener('resize', () => { if (doc && !gesture) fit(); });
 window.addEventListener('keydown', (event) => {
-  if (!doc || byId('recovery').open || byId('appearance-dialog').open) return;
+  if (!doc || modalOpen()) return;
   const key = event.key.toLowerCase();
   if (key === 'escape' && gesture) {
     finishGesture({ pointerId: gesture.pointer }, true);
@@ -1030,4 +1057,4 @@ try {
 } catch {
   draftStatus('Recovery unavailable in this browser session.', true);
 }
-void populatePalette();
+void symbolsWorkflow.reload().catch((error)=>report(error.message,true));

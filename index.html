@@ -44,6 +44,7 @@
     </section>
     <aside>
       <h2>Symbols</h2>
+      <button id="library">Manage symbols</button>
       <label for="symbol">Choose a symbol</label>
       <select id="symbol" disabled><option value="">Loading symbols…</option></select>
       <button id="place" aria-pressed="false" disabled>Add to canvas</button>
@@ -51,6 +52,7 @@
       <input id="spacing" type="number" min="0" step="any" disabled>
       <h2>Properties</h2>
       <p id="selection">Select an object on the canvas.</p>
+      <div id="layout-choices"></div>
       <form id="inspector" hidden>
         <div id="property-rows"></div>
         <label for="block-align">Label alignment</label>
@@ -93,6 +95,59 @@
     <details id="warnings" hidden><summary>File warnings</summary><ul id="warning-list"></ul></details>
     <span id="draft" role="status"></span>
   </footer>
+  <dialog id="symbol-dialog">
+    <h2>Symbol library</h2>
+    <label for="symbol-files">Import SVG and optional JSON sidecar</label>
+    <input id="symbol-files" type="file" accept=".svg,.json" multiple>
+    <label for="symbol-export-choice">Export symbol</label>
+    <select id="symbol-export-choice"></select>
+    <button id="symbol-export-svg">Download SVG</button>
+    <button id="symbol-export-json">Download sidecar</button>
+    <button id="symbol-backup">Back up custom library</button>
+    <div id="symbol-batch" hidden>
+      <p id="symbol-queued"></p>
+      <button id="symbol-batch-save">Save queued symbols</button>
+      <button id="symbol-batch-clear">Clear queue</button>
+    </div>
+    <label for="symbol-restore">Restore library backup</label>
+    <input id="symbol-restore" type="file" accept=".json">
+    <div id="symbol-backup-review" hidden>
+      <p id="symbol-backup-summary"></p>
+      <button id="symbol-restore-confirm">Restore reviewed entries</button>
+      <button id="symbol-restore-cancel">Cancel restore</button>
+    </div>
+    <form id="symbol-editor" hidden>
+      <h3>Import preview</h3>
+      <svg id="symbol-preview" viewBox="-30 -30 60 60" aria-label="Symbol artwork and terminal preview"></svg>
+      <label for="symbol-pick">Click in preview to set</label>
+      <select id="symbol-pick"><option value="origin">Origin</option><option value="terminal">New terminal</option></select>
+      <div class="symbol-fields">
+        <label>Symbol ID <input id="symbol-id" required></label>
+        <label>Name <input id="symbol-name" required></label>
+        <label>Category <input id="symbol-category" required></label>
+        <label>Reference prefix <input id="symbol-prefix" required></label>
+        <label>Origin X <input id="symbol-x" type="number" step="any" required></label>
+        <label>Origin Y <input id="symbol-y" type="number" step="any" required></label>
+        <label><input id="symbol-reference" type="checkbox"> Show reference</label>
+      </div>
+      <label for="symbol-terminals">Ordered terminals (JSON)</label>
+      <textarea id="symbol-terminals" rows="5"></textarea>
+      <label for="symbol-layouts">Layout controls and terminal mappings (JSON)</label>
+      <textarea id="symbol-layouts" rows="4"></textarea>
+      <button id="symbol-preview-refresh" type="button">Update preview</button>
+      <button type="submit" id="symbol-save">Save to library</button>
+      <button type="button" id="symbol-queue">Queue linked symbol</button>
+    </form>
+    <p id="symbol-status" role="status"></p>
+    <button id="symbol-close">Close</button>
+  </dialog>
+  <dialog id="symbol-conflicts">
+    <h2>Review project symbols</h2>
+    <p>Choose which definition to use for each symbol. Keeping the embedded copy preserves this drawing's artwork.</p>
+    <div id="symbol-conflict-rows"></div>
+    <button id="symbols-open">Open drawing</button>
+    <button id="symbols-cancel">Cancel</button>
+  </dialog>
   <dialog id="appearance-dialog">
     <form id="appearance-form" method="dialog">
       <h2>Drawing appearance</h2>

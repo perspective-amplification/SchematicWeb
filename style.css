@@ -36,6 +36,13 @@ aside input[type="checkbox"] { display: inline-block; width: auto; margin: 0 0.3
 #appearance-form label { display: block; }
 #appearance-dialog { width: min(28rem, 92vw); }
 aside [hidden] { display: none; }
+#symbol-dialog, #symbol-conflicts { width: min(44rem, 92vw); max-width: 92vw; max-height: 90vh; overflow: auto; }
+#symbol-dialog label, #symbol-conflicts label { display: block; margin-top: .5rem; }
+#symbol-dialog textarea, #symbol-dialog select, #symbol-conflicts select { display: block; max-width: 100%; margin: .25rem 0 .5rem; }
+#symbol-dialog textarea { box-sizing: border-box; width: 100%; font-family: monospace; }
+#symbol-preview { display: block; width: 100%; height: 160px; background: white; border: 1px solid #bdcad4; cursor: crosshair; }
+.symbol-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(12rem,1fr)); gap: .25rem 1rem; }
+.symbol-fields input:not([type="checkbox"]) { display: block; width: 100%; }
 #place { margin-bottom: 0.75rem; }
 #object-actions button { margin-bottom: 0.35rem; }
 .controls { color: #405c6e; font-size: 0.9rem; }

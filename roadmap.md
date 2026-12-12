@@ -1,6 +1,6 @@
 # SchematicWeb roadmap
 
-The [prototype](docs/design/prototype-plan.md) and the first three stages are implemented locally. The [editor design](docs/design/editor.md) records the current behaviour and verification.
+The [prototype](docs/design/prototype-plan.md) and the first four stages are implemented locally. The [editor design](docs/design/editor.md) records the current behaviour and verification.
 
 Keep the prototype's static deployment model. Ship HTML, CSS, native JavaScript modules, SVG and symbol data. Use browser APIs for editing, file exchange and local recovery. Development checks may use Node's built-in test runner and a static server. A released copy should run from ordinary static hosting without an application server, npm install, bundling, Qt or WebAssembly.
 
@@ -38,6 +38,19 @@ Use the existing Qt editor and CLI as reference implementations during migration
 
 **Done when** an imported custom symbol survives a library backup and restore and a document containing it opens correctly in a clean browser profile and in Qt. Record which desktop and CLI conveniences have an equivalent and which you approve as exceptions.
 
+### Stage 4 implementation sequence
+
+1. **Convert and export a symbol.** Port the [Qt SVG profile and sidecar contract](https://github.com/perspective-amplification/schematic/blob/main/docs/design/symbol-import.md). Accept a bare SVG or an SVG and JSON sidecar selected together. Resolve the sidecar filename among the selected files. Convert supported SVG shapes, paths, transforms and fills into native primitives, subtract the chosen origin and validate with the existing symbol registry. Parse SVG as detached XML and render a fresh preview from the converted data. Export canonical SVG plus the existing JSON sidecar format. Check the Qt Grid 10 templates in both directions, including terminals, origin, transforms and fills. Check that malformed or unsupported input produces the appropriate error or warning.
+2. **Author and store a library entry.** Add a preview with editable metadata, origin and ordered terminals, with coordinate entry and placement on the preview. Preserve layout controls and terminal-role mappings from a sidecar and allow editing them against the available variants. Add imported definitions to the existing palette and keep the bundled, writable and document-local sources in one registry. Store the writable library in IndexedDB, including original source and explicit bundled overrides. Validate the full candidate library before committing a transaction. Update artwork under an existing ID only if terminal count, order, names and positions match. Back up the writable library as one versioned JSON download and review conflicts before an atomic restore.
+3. **Review symbols when opening a project.** Use embedded definitions by default. Offer to add missing symbols to the writable library. For compatible differences, offer to keep the document's copy, adopt the library copy for this document, or explicitly update the library. For different terminal signatures, keep the embedded definition and explain why. Review the batch before applying any updates. Validate the candidate document and all library changes before committing. Keep the current drawing and library intact on cancellation or a failed write. Apply the same conflict rules to layout alternatives as to placed symbols. Keep writing v15.
+4. **Verify the round trip and file workflow.** Create a new test ID from a Qt Grid 10 template, import it, edit its metadata and origin, then place and wire it in a copy of the RC example. Export its SVG and sidecar and re-import them in Qt. Download the drawing and open it in Qt and a clean browser profile before restoring the library backup. Confirm that artwork, terminal identities, junctions and layout alternatives survive. Then restore the backup and confirm the custom symbol is available for fresh placement. Exercise compatible and incompatible conflicts, cancellation, blocked or full storage, and overlapping writes from two tabs. Confirm the previous library and recovery draft are still available after a failed write.
+
+### Decisions for approval
+
+- Use IndexedDB for the library and a versioned JSON file for backup. Keep the existing browser recovery draft and explicit project downloads. Same-file Save and Recent Files can be assessed during the pilot.
+- Keep Qt’s symbol sidecar and v15 project interoperability. Retain hand-authored sources in the library backup and use canonical exports when a definition comes from an embedded snapshot.
+- Keep `schematic-cli` as the supported batch exporter for this stage. Scope a dependency-free replacement separately if the pilot shows a need.
+
 ## 5. Pilot and switch
 
 Run a full authoring and publishing cycle in desktop Chromium and Firefox. Include native Safari if it is a launch target. Use built-in Node tests for format, topology and export geometry, plus a short browser checklist for actual pointer, keyboard, download, storage and SVG behaviour. Measure load, drag preview and undo on a representative large drawing.
@@ -46,4 +59,4 @@ Release the static app in parallel with Qt. Switch the default editor after you 
 
 ## Next approval
 
-Review and approve the Stage 4 library authoring and file workflow scope before implementation. Keep v15 as the shared write format through the pilot. Review any future format change, choice of public recovery origin, or decision to retire the Qt CLI separately.
+Review and approve the Stage 5 pilot scope before implementation. Keep v15 as the shared write format through the pilot. Review any future format change, choice of public recovery origin, or decision to retire the Qt CLI separately.

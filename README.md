@@ -4,6 +4,8 @@ SchematicWeb is a dependency-free browser editor for presentation-quality guitar
 
 Create a drawing from a blank grid, place and transform symbols, draw and reshape wires, then lay out labels and text notes. Open projects from versions 1–15, download a v15 copy and export Standard or Hand-drawn SVG. The editor includes 74 symbols and saves one browser-local recovery draft after committed edits. Try **Open RC example** for a drawing with a wired capacitor and a three-way junction.
 
+Use **Manage symbols** to import custom SVG artwork with optional Qt sidecar metadata, export symbol files, or back up and restore the writable library. Drawings embed the definitions they use.
+
 ## Build and run
 
 Serve this folder over HTTP. With Python installed, run the following from the repository root.
