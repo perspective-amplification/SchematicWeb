@@ -14,7 +14,7 @@ Serve this folder over HTTP. With Python installed, run the following from the r
 python -m http.server 8015 --bind 127.0.0.1
 ```
 
-Open [SchematicWeb](http://127.0.0.1:8015/) in your browser. Use the same address and browser profile when testing recovery. A hosted copy uses HTTPS and serves the HTML, CSS, JavaScript modules, RC example and `symbols/` directory directly. There is no install or build step.
+Open [SchematicWeb](http://127.0.0.1:8015/) in your browser. Use the same address and browser profile when testing recovery. A hosted copy uses HTTPS and serves the HTML, CSS, JavaScript modules, brand SVGs and favicons, RC example, and `fonts/` and `symbols/` directories directly. There is no install or build step.
 
 Run the compatibility checks with Node.js 22 or later.
 

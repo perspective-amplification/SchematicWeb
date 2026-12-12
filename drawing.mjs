@@ -48,6 +48,31 @@ function outline(primitive, appearance, seed) {
   }
 }
 
+export function symbolThumbnail(symbol) {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const primitive of symbol.primitives) {
+    for (const [, ...points] of primitivePath(primitive)) {
+      for (let i = 0; i < points.length; i += 2) {
+        left = Math.min(left, points[i]);
+        right = Math.max(right, points[i]);
+        top = Math.min(top, points[i + 1]);
+        bottom = Math.max(bottom, points[i + 1]);
+      }
+    }
+  }
+  const padding = Math.max(right - left, bottom - top, 10) * 0.1;
+  const preview = svg('svg', {
+    viewBox: `${left - padding} ${top - padding} ${right - left + 2 * padding} ${bottom - top + 2 * padding}`,
+    'aria-hidden': 'true', fill: 'none', stroke: 'black', 'stroke-width': 1,
+  });
+  for (const primitive of symbol.primitives) {
+    const shape = outline(primitive, defaultAppearance, 0);
+    shape.setAttribute('vector-effect', 'non-scaling-stroke');
+    preview.append(shape);
+  }
+  return preview;
+}
+
 function extents(part, shape) {
   const { x, y, width, height } = shape.getBBox();
   // Because placement is mirrored and rotated by right angles, opposite

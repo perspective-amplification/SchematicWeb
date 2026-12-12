@@ -3,7 +3,7 @@
 import { axis, property, readDocument } from './document.mjs';
 import { addConnection, blankDocument, changeGrid, changeSymbolLayout, connectionAt, deleteSelection, editComponent, extendRoute,
   moveComponent, moveWireSegment, placeComponent, snapPoint, terminalSites, transformSelection, wireHit } from './editing.mjs';
-import { drawing, exportSvg, svg } from './drawing.mjs';
+import { drawing, exportSvg, svg, symbolThumbnail } from './drawing.mjs';
 import { defaultAppearance } from './hand-drawn.mjs';
 import { setupSymbolWorkflow } from './symbol-workflow.mjs';
 import { addNote, copyFragment, emptySelection, fragmentFormat, pasteFragment, selectionSize,
@@ -11,6 +11,20 @@ import { addNote, copyFragment, emptySelection, fragmentFormat, pasteFragment, s
 import { loadBundledSymbols } from './symbol-library.mjs';
 
 const byId = (id) => document.getElementById(id);
+const theme = byId('theme');
+const themeKey = 'schematicweb.theme';
+const themes = ['light', 'dark', 'auto'];
+try {
+  const saved = localStorage.getItem(themeKey);
+  if (themes.includes(saved)) theme.value = saved;
+} catch {
+  // Theme still works for this session if storage is unavailable.
+}
+document.documentElement.dataset.theme = theme.value;
+theme.addEventListener('change', () => {
+  document.documentElement.dataset.theme = theme.value;
+  try { localStorage.setItem(themeKey, theme.value); } catch {}
+});
 const viewport = byId('viewport');
 const artwork = byId('artwork');
 const overlays = byId('overlays');
@@ -31,6 +45,8 @@ let opening = false;
 let bundledSymbols;
 let palette;
 let globalPalette;
+let selectedSymbol;
+let suppressPanMenu = false;
 const symbolsWorkflow = setupSymbolWorkflow({ getBundled:getLibrary,setPalette,
   projectSymbols:()=>doc?.symbols ?? [],download,report });
 let clipboard = '';
@@ -101,12 +117,12 @@ function refresh() {
   byId('redo').disabled = !redo.length;
   byId('empty').hidden = Boolean(doc);
   byId('spacing').value = doc?.grid.spacing ?? '';
-  byId('place').disabled = !palette;
-  byId('place').draggable = Boolean(palette);
   byId('select-tool').setAttribute('aria-pressed', tool === 'select');
   byId('wire-tool').setAttribute('aria-pressed', tool === 'wire');
   byId('note-tool').setAttribute('aria-pressed', tool === 'note');
-  byId('place').setAttribute('aria-pressed', tool === 'place');
+  for (const tile of byId('symbol-palette').querySelectorAll('.symbol-tile')) {
+    tile.setAttribute('aria-pressed', tool === 'place' && tile.dataset.symbol === selectedSymbol);
+  }
   viewport.dataset.tool = tool;
   const parts = pickedParts();
   const note = pickedNote();
@@ -125,7 +141,7 @@ function refresh() {
     }
   }
   byId('tool-help').textContent = {
-    select: 'Drag to move or box-select. Middle-drag to pan. Scroll to zoom.',
+    select: 'Drag to move or box-select. Right-drag or middle-drag to pan. Scroll to zoom.',
     place: 'Click the grid to place the chosen symbol. Press Escape to select.',
     wire: 'Click a terminal, junction or wire to start or connect. Click empty space for a corner, or double-click to finish a free end. Press Escape to cancel.',
     note: 'Click the grid to place a text note. Press Escape to cancel.',
@@ -216,26 +232,26 @@ function drawToolOverlay() {
   toolOverlay.replaceChildren();
   if (gesture?.box) {
     const { x, y, width, height, crossing } = gesture.box;
-    toolOverlay.append(svg('rect', { x, y, width, height, fill: crossing ? '#20866d18' : '#3268a418',
-      stroke: crossing ? '#20866d' : '#3268a4', 'stroke-dasharray': crossing ? '5 3' : 'none',
+    toolOverlay.append(svg('rect', { x, y, width, height, fill: crossing ? 'color-mix(in srgb, var(--pa-amber) 22%, transparent)' : 'color-mix(in srgb, var(--pa-amber) 12%, transparent)',
+      stroke: 'var(--pa-ink)', 'stroke-dasharray': crossing ? '5 3' : 'none',
       'vector-effect': 'non-scaling-stroke' }));
   }
   if (!doc || tool === 'select') return;
   const scale = hitTolerance() / 7;
   if (tool === 'wire') {
     for (const { point: [cx, cy] } of terminalSites(doc)) {
-      toolOverlay.append(svg('circle', { cx, cy, r: 2.5 * scale, fill: 'white', stroke: '#247e83',
+      toolOverlay.append(svg('circle', { cx, cy, r: 2.5 * scale, fill: 'white', stroke: 'var(--pa-ink)',
         'vector-effect': 'non-scaling-stroke' }));
     }
     for (const { x: cx, y: cy } of doc.nodes) {
-      toolOverlay.append(svg('circle', { cx, cy, r: 3 * scale, fill: 'none', stroke: '#247e83',
+      toolOverlay.append(svg('circle', { cx, cy, r: 3 * scale, fill: 'none', stroke: 'var(--pa-ink)',
         'vector-effect': 'non-scaling-stroke' }));
     }
   }
   if (!cursor) return;
   const hit = tool === 'wire' ? connectionAt(doc, cursor, hitTolerance()) : undefined;
   const [cx, cy] = hit?.point ?? snapPoint(doc, cursor);
-  const colour = hit?.ambiguous ? '#983823' : '#247e83';
+  const colour = hit?.ambiguous ? 'var(--pa-error)' : 'var(--pa-ink)';
   if (wireDraft) toolOverlay.append(svg('polyline', {
     points: extendRoute(wireDraft.vertices, [cx, cy]).join(' '), fill: 'none', stroke: colour,
     'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke',
@@ -257,14 +273,14 @@ function worldBounds(item) {
 function hitBox(bounds, data, active, padding = 2) {
   return svg('rect', { x: bounds.x - padding, y: bounds.y - padding, width: bounds.width + 2 * padding,
     height: bounds.height + 2 * padding, ...data, fill: 'transparent', class: 'hit',
-    stroke: active ? '#247e83' : 'none', 'stroke-dasharray': '3 2', 'vector-effect': 'non-scaling-stroke' });
+    stroke: active ? 'var(--pa-ink)' : 'none', 'stroke-dasharray': '3 2', 'vector-effect': 'non-scaling-stroke' });
 }
 
 function drawSelection(model = doc, active = selection) {
   overlays.replaceChildren();
   for (const wire of model.wires.filter(({id}) => active.wires.includes(id))) {
     overlays.append(svg('polyline', { points: wire.points.join(' '), fill: 'none',
-      stroke: '#247e83', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }));
+      stroke: 'var(--pa-ink)', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }));
   }
   for (const item of artwork.querySelectorAll('[data-component]')) {
     const id = Number(item.dataset.component);
@@ -285,7 +301,7 @@ function drawSelection(model = doc, active = selection) {
       const size = hitTolerance();
       for (const edge of ['left', 'right']) overlays.append(svg('rect', {
         x: (edge === 'left' ? box.x : box.x + box.width) - size / 2,
-        y: box.y + (box.height - size) / 2, width: size, height: size, fill: 'white', stroke: '#247e83',
+        y: box.y + (box.height - size) / 2, width: size, height: size, fill: 'white', stroke: 'var(--pa-ink)',
         'vector-effect': 'non-scaling-stroke', class: 'hit resize', 'data-note': id, 'data-edge': edge,
       }));
     }
@@ -403,25 +419,78 @@ function getLibrary() {
 }
 
 function setPalette(active) {
-    globalPalette = active;
-    palette = new Map(active);
-    for (const symbol of doc?.symbols ?? []) palette.set(symbol.id,symbol);
-    const previous=byId('symbol').value;
-    const groups = new Map();
-    for (const symbol of palette.values()) {
-      if (symbol.paletteVisible === false) continue;
-      if (!groups.has(symbol.category)) {
-        const group = document.createElement('optgroup');
-        group.label = symbol.category;
-        groups.set(symbol.category, group);
-      }
-      groups.get(symbol.category).append(new Option(symbol.name, symbol.id));
+  globalPalette = active;
+  palette = new Map(active);
+  for (const symbol of doc?.symbols ?? []) palette.set(symbol.id, symbol);
+  if (!palette.has(selectedSymbol)) {
+    selectedSymbol = undefined;
+    if (tool === 'place') tool = 'select';
+  }
+  const container = byId('symbol-palette');
+  const focused = container.contains(document.activeElement) ? document.activeElement.dataset.symbol : undefined;
+  const previous = new Map([...container.children].map((group) => [group.dataset.category, group.open]));
+  const groups = new Map();
+  for (const symbol of palette.values()) {
+    if (symbol.paletteVisible === false) continue;
+    if (!groups.has(symbol.category)) {
+      const category = document.createElement('details');
+      category.dataset.category = symbol.category;
+      category.open = previous.get(symbol.category) ?? !groups.size;
+      const title = document.createElement('summary');
+      title.textContent = symbol.category.replaceAll('/', ' / ');
+      const tiles = document.createElement('div');
+      tiles.className = 'symbol-tiles';
+      category.append(title, tiles);
+      groups.set(symbol.category, category);
     }
-    byId('symbol').replaceChildren(...groups.values());
-    if ([...byId('symbol').options].some(({value})=>value===previous)) byId('symbol').value=previous;
-    byId('symbol').disabled = false;
-    refresh();
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'symbol-tile';
+    tile.draggable = true;
+    tile.dataset.symbol = symbol.id;
+    tile.dataset.search = `${symbol.name} ${symbol.id} ${symbol.category}`.toLowerCase();
+    tile.append(symbolThumbnail(symbol), symbol.name);
+    tile.onclick = () => {
+      if (!doc) byId('new').click();
+      if (doc && !opening && !gesture) {
+        selectedSymbol = symbol.id;
+        selectTool('place');
+      }
+    };
+    tile.ondragstart = (event) => {
+      if (opening || gesture) return event.preventDefault();
+      event.dataTransfer.setData('application/x-schematic-symbol', symbol.id);
+      event.dataTransfer.effectAllowed = 'copy';
+    };
+    groups.get(symbol.category).lastElementChild.append(tile);
+  }
+  container.replaceChildren(...groups.values());
+  byId('symbol-search').disabled = false;
+  filterPalette();
+  refresh();
+  if (focused) {
+    [...container.querySelectorAll('.symbol-tile')].find((tile) => tile.dataset.symbol === focused)?.focus({ preventScroll: true });
+  }
 }
+
+function filterPalette() {
+  const terms = byId('symbol-search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let matched = 0;
+  for (const group of byId('symbol-palette').children) {
+    let count = 0;
+    for (const tile of group.lastElementChild.children) {
+      tile.hidden = !terms.every((term) => tile.dataset.search.includes(term));
+      if (!tile.hidden) count++;
+    }
+    group.hidden = count === 0;
+    if (terms.length && count) group.open = true;
+    matched += count;
+  }
+  const message = byId('palette-message');
+  message.hidden = matched > 0 && !terms.length;
+  message.textContent = matched ? `${matched} matching ${matched === 1 ? 'symbol' : 'symbols'}.` : 'No matching symbols.';
+}
+byId('symbol-search').addEventListener('input', filterPalette);
 
 function confirmSwitch() {
   return !undo.length && !redo.length && !storedDraft ||
@@ -472,7 +541,7 @@ function selectTool(next) {
   refresh();
 }
 
-function placeAt(point, kind = byId('symbol').value) {
+function placeAt(point, kind = selectedSymbol) {
   try {
     const result = placeComponent(doc, palette, kind, point);
     const warning = result.skipped.length ? ` Left ${result.skipped.join(', ')} unconnected at an ambiguous or occupied site.` : '';
@@ -540,25 +609,17 @@ byId('new').onclick = () => {
 byId('select-tool').onclick = () => selectTool('select');
 byId('wire-tool').onclick = () => selectTool('wire');
 byId('note-tool').onclick = () => selectTool('note');
-byId('place').onclick = () => {
-  if (!doc) byId('new').click();
-  if (doc) selectTool('place');
-};
-byId('place').ondragstart = (event) => {
-  if (!doc) byId('new').click();
-  if (!doc) return event.preventDefault();
-  event.dataTransfer.setData('application/x-schematic-symbol', byId('symbol').value);
-  event.dataTransfer.effectAllowed = 'copy';
-  selectTool('place');
-};
 viewport.ondragover = (event) => {
-  if (doc && event.dataTransfer.types.includes('application/x-schematic-symbol')) event.preventDefault();
+  if (!opening && !gesture && event.dataTransfer.types.includes('application/x-schematic-symbol')) event.preventDefault();
 };
 viewport.ondrop = (event) => {
   const kind = event.dataTransfer.getData('application/x-schematic-symbol');
-  if (!doc || !palette?.has(kind)) return;
+  if (opening || gesture || !palette?.has(kind)) return;
   event.preventDefault();
+  if (!doc) byId('new').click();
+  if (!doc) return;
   const point = worldPoint(event);
+  selectTool('select');
   placeAt([point.x, point.y], kind);
 };
 byId('spacing').onchange = () => {
@@ -822,16 +883,26 @@ function selectionForBox(box, base) {
 }
 
 viewport.addEventListener('pointerdown', (event) => {
-  if (!doc || opening || gesture || !event.isPrimary || ![0, 1].includes(event.button)) return;
+  if (event.button === 2) {
+    suppressPanMenu = false;
+    if (event.shiftKey) return;
+  }
+  if (!doc || opening || gesture || !event.isPrimary || ![0, 1, 2].includes(event.button)) return;
   if (tool !== 'select' && event.button === 0) return;
   const matrix = viewport.getScreenCTM().inverse();
   const start = worldPoint(event, matrix);
+  if (event.button !== 0) {
+    if (event.button === 1) event.preventDefault();
+    gesture = { mode: 'pan', button: event.button, pointer: event.pointerId, matrix, start, camera,
+      screen: [event.clientX, event.clientY] };
+    viewport.setPointerCapture(event.pointerId);
+    return;
+  }
   const before = selection;
-  const primary = event.button === 0;
-  const hit = primary && event.target.closest('.hit');
+  const hit = event.target.closest('.hit');
   const component = hit && doc.components.find(({id}) => id === Number(hit.dataset.component));
   const note = hit && doc.notes.find(({id}) => id === Number(hit.dataset.note));
-  const segment = primary && !component && !note && wireHit(doc, [start.x, start.y], hitTolerance());
+  const segment = !component && !note && wireHit(doc, [start.x, start.y], hitTolerance());
   const type = component ? 'components' : note ? 'notes' : segment ? 'wires' : undefined;
   const id = component?.id ?? note?.id ?? segment?.wire?.id;
   const additive = event.ctrlKey || event.metaKey;
@@ -844,15 +915,14 @@ viewport.addEventListener('pointerdown', (event) => {
       return;
     }
     if (!exists) selection = { ...emptySelection(), [type]: [id] };
-  } else if (primary && !additive) selection = emptySelection();
-  if (!primary) event.preventDefault();
+  } else if (!additive) selection = emptySelection();
   const group = type && selectionSize(selection) > 1;
   const block = component && !group && hit.hasAttribute('data-label') ?
     artwork.querySelector(`[data-component="${id}"] [data-property-block]`) : undefined;
   const label = block && [Number(block.dataset.x), Number(block.dataset.y)];
   gesture = { component, note, edge: hit?.dataset?.edge, label, group, segment, matrix, start, camera,
     pointer: event.pointerId, screen: [event.clientX, event.clientY], before,
-    mode: !primary ? 'pan' : type ? 'move' : 'box', base: additive ? before : emptySelection() };
+    mode: type ? 'move' : 'box', base: additive ? before : emptySelection() };
   viewport.setPointerCapture(event.pointerId);
   drawSelection();
   refresh();
@@ -871,6 +941,11 @@ viewport.addEventListener('pointermove', (event) => {
   const dx = point.x - gesture.start.x;
   const dy = point.y - gesture.start.y;
   if (gesture.mode === 'pan') {
+    if (gesture.button === 2 && !gesture.moved &&
+        Math.hypot(event.clientX - gesture.screen[0], event.clientY - gesture.screen[1]) < 3) return;
+    gesture.moved = true;
+    viewport.dataset.panning = '';
+    if (gesture.button === 2) suppressPanMenu = true;
     setCamera({ ...gesture.camera, x: gesture.camera.x - dx, y: gesture.camera.y - dy });
     return;
   }
@@ -938,6 +1013,10 @@ function finishGesture(event, cancelled) {
   if (gesture?.pointer !== event.pointerId) return;
   const { preview, error, message, before, mode } = gesture;
   gesture = undefined;
+  if (mode === 'pan') {
+    delete viewport.dataset.panning;
+    return;
+  }
   if (!cancelled && preview && preview !== doc) commit(preview, message);
   else {
     if (cancelled && mode === 'box') selection = before;
@@ -950,6 +1029,12 @@ function finishGesture(event, cancelled) {
 viewport.onpointerup = (event) => finishGesture(event, false);
 viewport.onpointercancel = (event) => finishGesture(event, true);
 viewport.onlostpointercapture = (event) => finishGesture(event, true);
+viewport.addEventListener('contextmenu', (event) => {
+  if (event.button !== 2 || event.shiftKey) return;
+  // Some browsers open the menu on button-down, before movement is known.
+  const menuBeforeRelease = gesture?.button === 2 && (event.buttons & 2) !== 0;
+  if (suppressPanMenu || menuBeforeRelease) event.preventDefault();
+});
 viewport.onpointerleave = () => {
   cursor = undefined;
   drawToolOverlay();

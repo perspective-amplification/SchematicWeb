@@ -1,6 +1,6 @@
 # Project guidance
 
-SchematicWeb follows the [Perspective Amplification software repository standard](https://github.com/perspective-amplification/standards/blob/main/software-repo-standard.md). This file is the single source of agent guidance.
+SchematicWeb follows the [Perspective Amplification software repository standard](https://github.com/perspective-amplification/standards/blob/main/software-repo-standard.md). This file is the single source of agent guidance. For branding and interface work, follow the [Perspective Amplification web app style standard](https://github.com/perspective-amplification/standards/blob/main/webapp-style/webapp-style-standard.md). In the sibling standards checkout, see `webapp-style/webapp-style-standard.md`. Use the checked-in [shared tokens](pa-tokens.css) and official brand marks. Serve fonts locally and keep the schematic canvas white in every theme.
 
 ## Project scope
 

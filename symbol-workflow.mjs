@@ -100,8 +100,8 @@ export function setupSymbolWorkflow({ getBundled, setPalette, projectSymbols, do
     preview.setAttribute('viewBox',`${left} ${top} ${right-left} ${bottom-top}`);
     preview.replaceChildren(...[...generated.children].map((node)=>document.importNode(node,true)));
     preview.append(svg('path',{d:`M ${origin[0]-2} ${origin[1]} h 4 M ${origin[0]} ${origin[1]-2} v 4`,
-      stroke:'#1468a0','vector-effect':'non-scaling-stroke'}));
-    for (const {x:cx,y:cy} of pins) preview.append(svg('circle',{cx,cy,r:1.5,fill:'white',stroke:'#247e83',
+      stroke:'var(--pa-amber)','vector-effect':'non-scaling-stroke'}));
+    for (const {x:cx,y:cy} of pins) preview.append(svg('circle',{cx,cy,r:1.5,fill:'white',stroke:'var(--pa-ink)',
       'vector-effect':'non-scaling-stroke'}));
   }
 
