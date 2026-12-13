@@ -185,8 +185,34 @@
       <h2>Drawing appearance</h2>
       <label for="drawing-style">Style</label>
       <select id="drawing-style"><option value="standard">Standard</option><option value="hand-drawn">Hand-drawn</option></select>
-      <label for="font-family">Font family</label>
-      <input id="font-family" maxlength="120" required>
+      <label for="standard-font">Standard font</label>
+      <select id="standard-font">
+        <option>Segoe UI</option>
+        <option>Arial</option>
+        <option>Helvetica</option>
+        <option>Verdana</option>
+        <option>Georgia</option>
+        <option>Courier New</option>
+        <option value="">Custom…</option>
+      </select>
+      <div id="standard-custom-font-row" hidden>
+        <label for="standard-custom-font">Custom standard font family</label>
+        <input id="standard-custom-font" maxlength="120" required disabled>
+      </div>
+      <label for="hand-drawn-font">Hand-drawn font</label>
+      <select id="hand-drawn-font">
+        <option>Segoe UI</option>
+        <option>Comic Sans MS</option>
+        <option>Segoe Print</option>
+        <option>Bradley Hand</option>
+        <option>Chalkboard SE</option>
+        <option>Marker Felt</option>
+        <option value="">Custom…</option>
+      </select>
+      <div id="hand-drawn-custom-font-row" hidden>
+        <label for="hand-drawn-custom-font">Custom hand-drawn font family</label>
+        <input id="hand-drawn-custom-font" maxlength="120" required disabled>
+      </div>
       <label for="label-size">Label size</label>
       <input id="label-size" type="number" min="1" max="72" step="1" required>
       <label for="note-size">Note size</label>

@@ -799,24 +799,34 @@ window.addEventListener('paste', (event) => {
   pasteSelection(contents);
 });
 
-function showAppearanceFont() {
+const appearanceStyles = ['standard', 'hand-drawn'];
+
+function showAppearanceSizes() {
   const font = appearanceDraft[appearanceDraft.style];
-  byId('font-family').value = font.family;
   byId('label-size').value = font.labels;
   byId('note-size').value = font.notes;
   byId('sketch-controls').hidden = appearanceDraft.style !== 'hand-drawn';
 }
 
-function captureAppearance() {
-  const family = byId('font-family').value.trim();
+function captureAppearanceSizes() {
   const labels = byId('label-size').valueAsNumber, notes = byId('note-size').valueAsNumber;
-  if (!/^[\p{L}\p{N} _-]{1,120}$/u.test(family) || ![labels, notes].every((value) =>
-    Number.isInteger(value) && value >= 1 && value <= 72)) {
-    report('Use an installed font name and whole-number sizes from 1 to 72.', true);
+  if (![labels, notes].every((value) => Number.isInteger(value) && value >= 1 && value <= 72)) {
+    report('Use whole-number label and note sizes from 1 to 72.', true);
     return false;
   }
-  appearanceDraft[appearanceDraft.style] = { family, labels, notes };
+  Object.assign(appearanceDraft[appearanceDraft.style], { labels, notes });
   return true;
+}
+
+for (const style of appearanceStyles) {
+  const select = byId(`${style}-font`);
+  const input = byId(`${style}-custom-font`);
+  select.onchange = () => {
+    const custom = select.value === '';
+    byId(`${style}-custom-font-row`).hidden = !custom;
+    input.disabled = !custom;
+  };
+  input.oninput = () => input.setCustomValidity('');
 }
 
 byId('appearance').onclick = () => {
@@ -825,21 +835,41 @@ byId('appearance').onclick = () => {
   byId('variation').value = appearance.variation;
   byId('strokes').value = appearance.strokes;
   byId('looseness').value = appearance.looseness;
-  showAppearanceFont();
+  for (const style of appearanceStyles) {
+    const select = byId(`${style}-font`);
+    const input = byId(`${style}-custom-font`);
+    const family = appearance[style].family;
+    select.value = family;
+    if (select.selectedIndex === -1) select.value = '';
+    input.value = family;
+    input.setCustomValidity('');
+    select.onchange();
+  }
+  showAppearanceSizes();
   byId('appearance-dialog').showModal();
 };
 byId('drawing-style').onchange = () => {
-  if (!captureAppearance()) {
+  if (!captureAppearanceSizes()) {
     byId('drawing-style').value = appearanceDraft.style;
     return;
   }
   appearanceDraft.style = byId('drawing-style').value;
-  showAppearanceFont();
+  showAppearanceSizes();
 };
 byId('cancel-appearance').onclick = () => byId('appearance-dialog').close();
 byId('appearance-form').onsubmit = (event) => {
   event.preventDefault();
-  if (!captureAppearance()) return;
+  if (!captureAppearanceSizes()) return;
+  for (const style of appearanceStyles) {
+    const custom = byId(`${style}-custom-font`);
+    const family = byId(`${style}-font`).value || custom.value.trim();
+    if (!/^[\p{L}\p{N} _-]{1,120}$/u.test(family)) {
+      custom.setCustomValidity('Enter an installed font family name.');
+      custom.reportValidity();
+      return;
+    }
+    appearanceDraft[style].family = family;
+  }
   appearanceDraft.variation = byId('variation').value;
   appearanceDraft.strokes = Number(byId('strokes').value);
   appearanceDraft.looseness = byId('looseness').valueAsNumber;
