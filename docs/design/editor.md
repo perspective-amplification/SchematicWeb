@@ -10,7 +10,7 @@ SchematicWeb is a static application. The browser loads native JavaScript module
 
 ## Editing, downloads and recovery
 
-Use **New drawing** to start on a blank grid. The Symbols palette shows artwork previews in library categories and omits hidden layout variants. Search by name, ID or category. Click a tile and then a snapped canvas position, or drag the tile directly onto the drawing. The palette includes installed custom symbols and document-local definitions. Grid spacing is stored in the document in scene units. Changing it affects future snapping and leaves symbol sizes and existing positions alone.
+Use **New drawing** to start on a blank grid. Choose a category in the library tree to show its symbols and those in its subcategories. Select **All symbols** to browse the full palette. Search within the selected category by name, ID or category. The palette omits hidden layout variants. Click a tile and then a snapped canvas position, or drag the tile directly onto the drawing. The palette includes installed custom symbols and document-local definitions. Grid spacing is stored in the document in scene units. Changing it affects future snapping and leaves symbol sizes and existing positions alone.
 
 **Draw wire** (W) starts from a terminal, junction or the interior of a single wire. The pointer preview uses horizontal-first bends. Click empty space to set a corner, click a connection site to finish, or double-click empty space to leave a free end. Escape cancels the draft. Route crossings keep separate endpoint identities. A branch splits a route and creates a junction only when the whole edit succeeds.
 

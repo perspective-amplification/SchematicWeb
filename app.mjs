@@ -418,6 +418,8 @@ function getLibrary() {
   return bundledSymbols;
 }
 
+let selectedCategory = '';
+
 function setPalette(active) {
   globalPalette = active;
   palette = new Map(active);
@@ -428,26 +430,21 @@ function setPalette(active) {
   }
   const container = byId('symbol-palette');
   const focused = container.contains(document.activeElement) ? document.activeElement.dataset.symbol : undefined;
-  const previous = new Map([...container.children].map((group) => [group.dataset.category, group.open]));
-  const groups = new Map();
+  const categories = new Map();
+  const tiles = [];
   for (const symbol of palette.values()) {
     if (symbol.paletteVisible === false) continue;
-    if (!groups.has(symbol.category)) {
-      const category = document.createElement('details');
-      category.dataset.category = symbol.category;
-      category.open = previous.get(symbol.category) ?? !groups.size;
-      const title = document.createElement('summary');
-      title.textContent = symbol.category.replaceAll('/', ' / ');
-      const tiles = document.createElement('div');
-      tiles.className = 'symbol-tiles';
-      category.append(title, tiles);
-      groups.set(symbol.category, category);
+    let level = categories;
+    for (const name of symbol.category.split('/')) {
+      if (!level.has(name)) level.set(name, new Map());
+      level = level.get(name);
     }
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'symbol-tile';
     tile.draggable = true;
     tile.dataset.symbol = symbol.id;
+    tile.dataset.category = symbol.category;
     tile.dataset.search = `${symbol.name} ${symbol.id} ${symbol.category}`.toLowerCase();
     tile.append(symbolThumbnail(symbol), symbol.name);
     tile.onclick = () => {
@@ -462,9 +459,10 @@ function setPalette(active) {
       event.dataTransfer.setData('application/x-schematic-symbol', symbol.id);
       event.dataTransfer.effectAllowed = 'copy';
     };
-    groups.get(symbol.category).lastElementChild.append(tile);
+    tiles.push(tile);
   }
-  container.replaceChildren(...groups.values());
+  container.replaceChildren(...tiles);
+  rebuildCategories(categories);
   byId('symbol-search').disabled = false;
   filterPalette();
   refresh();
@@ -473,18 +471,70 @@ function setPalette(active) {
   }
 }
 
+function rebuildCategories(categories) {
+  const tree = byId('library-categories');
+  const focused = tree.contains(document.activeElement) ? document.activeElement.dataset.path : undefined;
+  const open = new Set([...tree.querySelectorAll('details[open]')].map((branch) => branch.dataset.path));
+  const buttons = new Map();
+
+  function categoryButton(name, path) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.path = path;
+    button.title = name;
+    button.textContent = name;
+    button.onclick = () => {
+      selectedCategory = path;
+      filterPalette();
+    };
+    buttons.set(path, button);
+    return button;
+  }
+
+  function categoryList(nodes, parentPath = '') {
+    const list = document.createElement('ul');
+    for (const [name, children] of nodes) {
+      const path = parentPath ? parentPath + '/' + name : name;
+      const item = document.createElement('li');
+      if (children.size) {
+        const branch = document.createElement('details');
+        branch.dataset.path = path;
+        branch.open = open.has(path);
+        const summary = document.createElement('summary');
+        summary.setAttribute('aria-label', name + ' subcategories');
+        const select = categoryButton(name, path);
+        select.onclick = () => {
+          branch.open = true;
+          selectedCategory = path;
+          filterPalette();
+        };
+        branch.append(summary, categoryList(children, path));
+        item.className = "category-branch";
+        item.append(branch, select);
+      } else {
+        item.append(categoryButton(name, path));
+      }
+      list.append(item);
+    }
+    return list;
+  }
+
+  tree.replaceChildren(categoryButton('All symbols', ''), categoryList(categories));
+  while (!buttons.has(selectedCategory)) selectedCategory = selectedCategory.split('/').slice(0, -1).join('/');
+  if (focused !== undefined) (buttons.get(focused) ?? buttons.get(selectedCategory)).focus({ preventScroll: true });
+}
+
 function filterPalette() {
   const terms = byId('symbol-search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  for (const button of byId('library-categories').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.path === selectedCategory));
+  }
   let matched = 0;
-  for (const group of byId('symbol-palette').children) {
-    let count = 0;
-    for (const tile of group.lastElementChild.children) {
-      tile.hidden = !terms.every((term) => tile.dataset.search.includes(term));
-      if (!tile.hidden) count++;
-    }
-    group.hidden = count === 0;
-    if (terms.length && count) group.open = true;
-    matched += count;
+  for (const tile of byId('symbol-palette').children) {
+    const category = tile.dataset.category;
+    const inCategory = !selectedCategory || category === selectedCategory || category.startsWith(selectedCategory + '/');
+    tile.hidden = !inCategory || !terms.every((term) => tile.dataset.search.includes(term));
+    if (!tile.hidden) matched++;
   }
   const message = byId('palette-message');
   message.hidden = matched > 0 && !terms.length;
@@ -529,7 +579,7 @@ function saveProject() {
   if (!doc) return;
   const name = /\.schematic$/i.test(sourceName) ? sourceName : `${sourceName}.schematic`;
   download(JSON.stringify(doc, null, 2) + '\n', 'application/json', name);
-  report(`Download requested for ${name}.`);
+  report(`Save requested for ${name}.`);
 }
 
 function selectTool(next) {
@@ -647,11 +697,6 @@ byId('file').onchange = (event) => {
   event.target.value = '';
   if (file) void openProject(() => file.text(), file.name);
 };
-byId('sample').onclick = () => openProject(async () => {
-  const response = await fetch('./rc-low-pass.schematic');
-  if (!response.ok) throw new Error('The bundled RC example is unavailable.');
-  return response.text();
-}, 'rc-low-pass.schematic');
 byId('save').onclick = saveProject;
 byId('export').onclick = () => {
   const suffix = appearance.style === 'hand-drawn' ? '-hand-drawn.svg' : '.svg';
@@ -1129,6 +1174,7 @@ try {
           draftStatus('Recovery draft discarded.');
         });
         recovery.close();
+        openLinkedProject();
       } catch {
         draftStatus('Unable to discard the stored draft.', true);
         recovery.close();
@@ -1143,3 +1189,33 @@ try {
   draftStatus('Recovery unavailable in this browser session.', true);
 }
 void symbolsWorkflow.reload().catch((error)=>report(error.message,true));
+
+
+function openLinkedProject() {
+  const source = new URL(location.href).searchParams.get('file');
+  if (source === null) return;
+  let url;
+  try {
+    url = new URL(source);
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error();
+  } catch {
+    report('The file link must be an absolute HTTPS URL without credentials.', true);
+    return;
+  }
+
+  const basename = url.pathname.split('/').pop();
+  let name = basename || 'linked.schematic';
+  try { name = decodeURIComponent(name); } catch { /* Keep the encoded filename. */ }
+  void openProject(async () => {
+    let response;
+    try {
+      response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    } catch {
+      throw new Error('The file could not be reached. The host must allow SchematicWeb to read it.');
+    }
+    if (!response.ok) throw new Error(`The file host returned HTTP ${response.status}.`);
+    return response.text();
+  }, name);
+}
+
+if (!recovery.open) openLinkedProject();

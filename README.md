@@ -2,9 +2,15 @@
 
 SchematicWeb is a dependency-free browser editor for presentation-quality guitar pedal schematics. It is an early-stage companion to the Qt editor and uses the same `.schematic` format.
 
-Create a drawing from a blank grid, place and transform symbols, draw and reshape wires, then lay out labels and text notes. Open projects from versions 1–15, download a v15 copy and export Standard or Hand-drawn SVG. The editor includes 74 symbols and saves one browser-local recovery draft after committed edits. Try **Open RC example** for a drawing with a wired capacitor and a three-way junction.
+Create a drawing from a blank grid, place and transform symbols, draw and reshape wires, then lay out labels and text notes. Open projects from versions 1–15, download a v15 copy and export Standard or Hand-drawn SVG. The editor includes 74 symbols and saves one browser-local recovery draft after committed edits. **Save project** downloads a copy to your device.
 
 Use **Manage symbols** to import custom SVG artwork with optional Qt sidecar metadata, export symbol files, or back up and restore the writable library. Drawings embed the definitions they use.
+
+## Link to a hosted schematic
+
+Append `?file=` and the URL-encoded address of a hosted `.schematic` file to the editor URL. [Open the VPA Core drawing from a hosted link](https://perspective-amplification.github.io/SchematicWeb/?file=https%3A%2F%2Fperspective-amplification.github.io%2FSchematicWeb%2Fexamples%2fVPACore.schematic).
+
+Use a direct HTTPS link to the file. If the file is on another origin, its server must allow the editor origin through CORS. For a public file, the server can send `Access-Control-Allow-Origin: *`. The editor prompts about an existing recovery draft first. Restore opens the draft, while Discard continues to the linked file.
 
 ## Build and run
 
