@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { readDocument } from '../document.mjs';
 import { exportMappedSpice } from '../mapped-spice.mjs';
+import { clippingBracket, knobCases, refineBracket } from '../spice-knob-sweep.mjs';
+import { sweepDefaults } from '../spice-sweep.mjs';
 
 const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
 const drawing = readDocument(json('../examples/VPACore.schematic')).doc;
@@ -64,4 +66,29 @@ test('VPA sine transient exports both probes and keeps enough steady-state cycle
   sine.transient.step = 5e-6;
   sine.transient.duration = 0.001;
   assert.throws(() => exportMappedSpice(drawing, sine, models, 'tran'), /six sine periods/);
+});
+
+test('VPA knob sweep varies the selected pair without mutating the setup', () => {
+  const configured = {...setup, sweep: sweepDefaults, knobSweep: ['VR1', 'VR2'],
+    transient: { peak: 0.01, offset: 0, frequency: 1000, duration: 0.25, step: 5e-6 }};
+  const cases = knobCases(drawing, configured, models);
+  assert.equal(cases.length, 9);
+  assert.equal(cases[4].label, 'VR1 50% · VR2 50%');
+  assert.equal(cases[4].levels.length, 13);
+  assert.equal(cases[4].dcDeck, exportMappedSpice(drawing, setup, models, 'dc'));
+  assert.match(cases[0].deck(2), /^Vinput stimulus 0 DC 0 SIN\(0 2 1000\)$/m);
+  assert.notEqual(cases[0].dcDeck, cases[8].dcDeck);
+  assert.deepEqual(configured.wipers, {VR1: .5, VR2: .5});
+  assert.throws(() => knobCases(drawing, {...configured, knobSweep: ['VR1', 'VR1']}, models), /two different/);
+});
+
+test('knob sweep refines a flattening bracket and leaves a clean sweep alone', () => {
+  const sine = Array.from({length: 1281}, (_, i) => Math.sin(2 * Math.PI * i / 256));
+  const clipped = sine.map((value) => Math.max(-0.5, value));
+  const clean = [{peak: 1, output: sine}, {peak: 2, output: sine}];
+  assert.equal(clippingBracket(clean), null);
+  assert.deepEqual(refineBracket(clean), []);
+  const transition = [...clean, {peak: 3, output: clipped}];
+  assert.deepEqual(clippingBracket(transition), {lower: 2, upper: 3});
+  assert.deepEqual(refineBracket(transition), [2.25, 2.5, 2.75]);
 });

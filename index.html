@@ -185,7 +185,7 @@
     <form id="spice-form">
       <h2 id="spice-heading">SPICE export</h2>
       <p><label for="spice-analysis">Analysis</label>
-        <select id="spice-analysis"><option value="ac">AC sweep</option><option value="dc">DC operating point</option><option value="setup-dc">Setup · DC operating point</option><option value="setup-ac">Setup · AC sweep</option><option value="setup-tran">Setup · Sine transient</option><option value="setup-sweep">Setup · Amplitude sweep</option></select>
+        <select id="spice-analysis"><option value="ac">AC sweep</option><option value="dc">DC operating point</option><option value="setup-dc">Setup · DC operating point</option><option value="setup-ac">Setup · AC sweep</option><option value="setup-tran">Setup · Sine transient</option><option value="setup-sweep">Setup · Amplitude sweep</option><option value="setup-knobs">Setup · Knob sweep</option></select>
       </p>
       <p id="spice-source-row"><label id="spice-source-label" for="spice-source">Source port</label> <select id="spice-source" required></select></p>
       <fieldset id="spice-ac">
@@ -219,12 +219,18 @@
             <label>Duration (ms) <input id="sine-duration" type="number" step="any" required></label>
             <label>Maximum time step (µs) <input id="sine-step" type="number" step="any" required></label>
           </fieldset>
+          <fieldset id="setup-knobs" hidden disabled>
+            <legend>Potentiometers to compare</legend>
+            <label>First knob <select id="knob-first" required></select></label>
+            <label>Second knob <select id="knob-second" required></select></label>
+            <p>Each knob steps through 10%, 50% and 90%. The sweep adds points around its first detected flattening.</p>
+          </fieldset>
           <fieldset id="setup-sweep" hidden disabled>
             <legend>Generator amplitude sweep</legend>
             <label>Start (V peak, gain reference) <input id="sweep-start" type="number" step="any" required></label>
             <label>Stop (V peak) <input id="sweep-stop" type="number" step="any" required></label>
             <label>Step (V) <input id="sweep-step" type="number" step="any" required></label>
-            <label class="sweep-detail-toggle"><input id="sweep-detail" type="checkbox"> Add a fine range</label>
+            <label id="sweep-detail-toggle" class="sweep-detail-toggle"><input id="sweep-detail" type="checkbox"> Add a fine range</label>
             <fieldset id="sweep-detail-range">
               <legend>Fine range</legend>
               <label>Start (V peak) <input id="sweep-detailStart" type="number" step="any" required></label>

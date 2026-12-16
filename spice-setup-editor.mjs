@@ -50,7 +50,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
   const status = byId('setup-status');
   const detail = byId('sweep-detail');
   const detailRange = byId('sweep-detail-range');
-  detail.onchange = () => { detailRange.hidden = detailRange.disabled = !detail.checked; };
+  detail.onchange = () => { detailRange.hidden = detailRange.disabled = detail.disabled || !detail.checked; };
   let setup;
   let modelTexts = [];
   let models = new Map();
@@ -122,6 +122,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
         return [key, Number.isFinite(value) ? value : null];
       }));
       setup.sweep.detail = detail.checked;
+    }
+    if (!byId('setup-knobs').disabled) {
+      setup.knobSweep = ['knob-first', 'knob-second'].map((id) => byId(id).value);
     }
   }
 
@@ -226,7 +229,15 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
     detail.checked = setup.sweep?.detail ?? sweepDefaults.detail;
     detail.onchange();
     wipers.replaceChildren();
-    for (const {ref} of parts.filter(({kind}) => kind === 'Potentiometer')) {
+    const pots = parts.filter(({kind}) => kind === 'Potentiometer');
+    for (const [index, id] of ['knob-first', 'knob-second'].entries()) {
+      const select = byId(id);
+      const chosen = setup.knobSweep?.[index] ?? pots[index]?.ref ?? '';
+      select.replaceChildren(new Option('Choose a potentiometer', ''));
+      for (const {ref} of pots) select.add(new Option(ref, ref));
+      select.value = chosen;
+    }
+    for (const {ref} of pots) {
       const value = setup.wipers[ref];
       const input = numeric(Number.isFinite(value) ? value * 100 : null, '100');
       input.dataset.ref = ref;
@@ -306,7 +317,11 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
   return {
     prepare(analysis) {
       if (!setup) open({version: 1});
-      const sweep = analysis === 'setup-sweep';
+      const knobs = analysis === 'setup-knobs';
+      const sweep = analysis === 'setup-sweep' || knobs;
+      byId('setup-knobs').hidden = byId('setup-knobs').disabled = !knobs;
+      byId('sweep-detail-toggle').hidden = detail.disabled = knobs;
+      detail.onchange();
       byId('setup-transient').hidden = byId('setup-transient').disabled = !sweep && analysis !== 'setup-tran';
       byId('sine-peak-row').hidden = byId('sine-peak').disabled = sweep;
       byId('setup-sweep').hidden = byId('setup-sweep').disabled = !sweep;

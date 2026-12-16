@@ -54,3 +54,25 @@ The browsers agreed with desktop to within 12 mV peak sample error at 2.50 V dri
 Choose **Setup · Amplitude sweep** with the same 1 kHz sine settings. The default range is 0.01 to 3 V peak with a 0.25 V main step, plus 2.30 to 2.70 V peak at 0.025 V increments. It produces 30 levels and uses 10 mV peak as the gain reference. Select plotted points or use the **Inspect waveform** control to compare settled IN and OUT. The CSV contains gain, compression, THD and output extrema for every level.
 
 Chrome and Firefox agreed with desktop ngspice within 0.016 dB of compression and 0.13 percentage points of THD across all 30 points. Between 2.45 and 2.50 V peak the lower output swing fell from about 2.22 to 1.58 V, with THD increasing from about 119% to 123% relative to the fundamental. Both points still showed gain expansion. A repeat using a 2.5 µs maximum time step matched the desktop output waveform to within 3.3 mV in the clipping region.
+
+## Knob sweep
+
+Choose **Setup · Knob sweep** and select **VR1** and **VR2**. The default comparison uses the main 0.01–3 V peak range at 1 kHz, with 250 ms duration and a 5 µs maximum step. Each row uses its own 10 mV gain reference. The comparison records DC bias first and reinitialises each transient from the operating point.
+
+The flattening indicator flags a trace that spends at least 12% of a cycle within 1% of its peak-to-peak range from either extreme, in at least three of the final five cycles. It adds three finer samples in the first bracket. This detects shape change earlier than the hard clipping described above. In particular, the midpoint bracket can flag flattening before the stronger asymmetry near 2.5 V peak.
+
+| VR1 | VR2 | Reference gain | THD at 3 V peak | First flattening bracket, V peak |
+| ---: | ---: | ---: | ---: | ---: |
+| 10% | 10% | −35.88 dB | 110.92% | None in sweep |
+| 10% | 50% | −31.60 dB | 74.69% | 1.885–1.9475 |
+| 10% | 90% | −31.36 dB | 76.30% | 1.5725–1.635 |
+| 50% | 10% | −34.28 dB | 93.60% | 2.76–2.82 |
+| 50% | 50% | −30.00 dB | 86.13% | 1.885–1.9475 |
+| 50% | 90% | −29.76 dB | 88.58% | 1.5725–1.635 |
+| 90% | 10% | −79.22 dB | 172.71% | None in sweep |
+| 90% | 50% | −74.90 dB | 112.51% | 2.4475–2.51 |
+| 90% | 90% | −74.65 dB | 94.41% | 1.635–1.6975 |
+
+In desktop ngspice, rail current rose from 6.029 to 7.015 to 11.285 mA as VR1 moved from 10% to 50% to 90%. The corresponding OUT DC bias was 4.773, 4.894 and 4.524 V. None of the nine curves crossed 1 dB below its own low-level gain within this range. THD can exceed 100% when the measured harmonics together exceed the output fundamental.
+
+Chrome and Firefox reproduced the DC bias and flattening brackets for all nine settings. At VR1/VR2 settings of 10%/90%, 50%/50% and 90%/50%, the largest browser-to-desktop differences across the sweeps were 0.037 dB of gain compression and 0.26 percentage points of THD. With the maximum timestep reduced to 2.5 µs, selected output traces around the transitions agreed to within 3.3 mV.

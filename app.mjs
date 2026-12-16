@@ -8,6 +8,8 @@ import { addConnection, blankDocument, changeGrid, changeSymbolLayout, connectio
 import { drawing, exportSvg, svg, symbolThumbnail } from './drawing.mjs';
 import { defaultAppearance } from './hand-drawn.mjs';
 import { transientReferenceKey } from './spice-transient.mjs';
+import { knobCases, refineBracket } from './spice-knob-sweep.mjs';
+import { showKnobResults } from './spice-knob-results.mjs';
 import { sweepLevels } from './spice-sweep.mjs';
 import { showSweepResults } from './spice-sweep-results.mjs';
 import { showTransientResult } from './spice-waveform.mjs';
@@ -742,7 +744,8 @@ spiceAnalysis.onchange = () => {
   byId('spice-source-label').textContent = bias ? 'Supply port' : 'Source port';
   if (setup) spiceSetupEditor.prepare(spiceAnalysis.value);
   else setSpicePort(byId('spice-source'), bias ? /^(vcc|vdd|supply|9v)$/i : /^(in|input)$/i);
-  byId('spice-save-deck').hidden = byId('spice-save-deck').disabled = spiceAnalysis.value === 'setup-sweep';
+  byId('spice-save-deck').hidden = byId('spice-save-deck').disabled =
+    ['setup-sweep', 'setup-knobs'].includes(spiceAnalysis.value);
   byId('spice-error').textContent = '';
 };
 const spiceTransistor = byId('spice-transistor');
@@ -779,6 +782,10 @@ byId('spice-form').onsubmit = (event) => {
     let netlist;
     if (analysis.startsWith('setup-')) {
       const {setup, modelTexts} = spiceSetupEditor.current();
+      if (analysis === 'setup-knobs') {
+        runKnobSweep(knobCases(doc, setup, modelTexts));
+        return;
+      }
       if (analysis === 'setup-sweep') {
         const levels = sweepLevels(setup.sweep);
         const decks = levels.map((peak) =>
@@ -821,7 +828,7 @@ function stopSpice(status = '') {
   byId('spice-status').textContent = status;
 }
 
-function runSpice(decks, mode, levels = []) {
+function runSpiceJobs(jobs, onPoint, onComplete, completeMessage) {
   if (spiceWorker) return;
   byId('spice-error').textContent = '';
   byId('spice-results').replaceChildren();
@@ -830,49 +837,88 @@ function runSpice(decks, mode, levels = []) {
   spiceWorker = worker;
   byId('run-spice').disabled = true;
   byId('stop-spice').hidden = false;
-  const waveforms = [];
-  const stem = sourceName.replace(/\.schematic$/i, '');
   let index = 0;
   function next() {
     clearTimeout(spiceTimeout);
-    byId('spice-status').textContent = levels.length ?
-      'Running point ' + (index + 1) + ' of ' + decks.length + ' · ' + levels[index] + ' V peak' : 'Running ngspice…';
+    const {netlist, mode, label} = jobs[index];
+    byId('spice-status').textContent = label ?
+      'Running point ' + (index + 1) + ' of ' + jobs.length + ' · ' + label : 'Running ngspice…';
     spiceTimeout = setTimeout(() => stopSpice('ngspice timed out.'), 60000);
-    worker.postMessage({netlist: decks[index], mode});
+    worker.postMessage({netlist, mode});
   }
   worker.onerror = () => {
     if (worker === spiceWorker) stopSpice('The ngspice worker could not start.');
   };
   worker.onmessage = ({data}) => {
     if (worker !== spiceWorker) return;
-    if (!data.error && levels.length) {
-      waveforms.push(data.waveform);
+    try {
+      if (data.error) throw new Error(data.error);
+      onPoint(data, jobs[index]);
       index++;
-      if (index < decks.length) {
+      if (index < jobs.length) {
         next();
         return;
       }
+      stopSpice(completeMessage);
+      onComplete();
+    } catch (error) {
+      const label = jobs[index]?.label;
+      stopSpice((label ? label + ': ' : '') + error.message);
     }
-    const pointError = data.error && levels.length ? 'Point at ' + levels[index] + ' V peak: ' + data.error : data.error;
-    stopSpice(pointError || (levels.length ? 'Sweep complete · ' + decks.length + ' points.' : 'Simulation complete.'));
     const diagnostics = byId('spice-diagnostics');
     diagnostics.querySelector('pre').textContent = data.log.join('\n');
     diagnostics.hidden = !data.log.length;
-    if (data.error) return;
+  };
+  next();
+}
+
+function runSpice(decks, mode, levels = []) {
+  const waveforms = [];
+  const stem = sourceName.replace(/\.schematic$/i, '');
+  let result;
+  const jobs = decks.map((netlist, index) => ({
+    netlist, mode, label: levels.length ? levels[index] + ' V peak' : '',
+  }));
+  runSpiceJobs(jobs, (data) => {
+    result = data;
+    if (levels.length) waveforms.push(data.waveform);
+  }, () => {
+    const container = byId('spice-results');
     if (levels.length) {
-      showSweepResults(byId('spice-results'), waveforms, {
+      showSweepResults(container, waveforms, {
         saveCsv: (csv) => download(csv, 'text/csv', stem + '-amplitude-sweep.csv'),
         saveDeck: (point) => download(decks[point], 'text/plain', stem + '-' + levels[point] + 'V.cir'),
       });
-    } else if (data.mode === 'setup-tran') {
+    } else if (result.mode === 'setup-tran') {
       const key = transientReferenceKey(decks[0]);
       const reference = spiceTransientReference?.key === key ? spiceTransientReference.gain : null;
-      showTransientResult(byId('spice-results'), data.waveform, reference, (gain) => {
+      showTransientResult(container, result.waveform, reference, (gain) => {
         spiceTransientReference = {key, gain};
       });
-    } else showSpiceResult(data);
-  };
-  next();
+    } else showSpiceResult(result);
+  }, levels.length ? 'Sweep complete · ' + decks.length + ' points.' : 'Simulation complete.');
+}
+
+function runKnobSweep(groups) {
+  const transientJob = (group, peak, coarseLast = false) => ({
+    group, mode: 'setup-tran', netlist: group.deck(peak), label: group.label + ' · ' + peak + ' V peak',
+    coarseLast,
+  });
+  const jobs = groups.flatMap((group) => [
+    {group, mode: 'setup-dc', netlist: group.dcDeck, label: group.label + ' · DC bias'},
+    ...group.levels.map((peak, i) => transientJob(group, peak, i === group.levels.length - 1)),
+  ]);
+  runSpiceJobs(jobs, (data, {group, coarseLast}) => {
+    if (data.mode === 'setup-dc') {
+      group.dc = data;
+      return;
+    }
+    group.waveforms.push(data.waveform);
+    if (coarseLast) jobs.push(...refineBracket(group.waveforms).map((peak) => transientJob(group, peak)));
+  }, () => {
+    for (const group of groups) group.waveforms.sort((a, b) => a.peak - b.peak);
+    showKnobResults(byId('spice-results'), groups);
+  }, 'Knob sweep complete · ' + groups.length + ' settings.');
 }
 byId('stop-spice').onclick = () => stopSpice('Simulation cancelled.');
 spiceDialog.addEventListener('close', () => stopSpice());

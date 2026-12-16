@@ -5,12 +5,13 @@ import { svg } from './drawing.mjs';
 import { measureSweep, sweepCsv } from './spice-sweep.mjs';
 import { showTransientResult } from './spice-waveform.mjs';
 
-function sweepChart(points, key, label, unit, selectPoint, reference) {
+export function sweepChart(series, key, label, unit, selectPoint, reference) {
   const plot = svg('svg', { viewBox: '0 0 440 160', role: 'img', 'aria-label': label + ' versus generator amplitude' });
+  const points = series.flatMap((trace) => trace.points);
   const values = points.map((point) => point[key]).filter(Number.isFinite);
   const low = Math.min(0, ...values);
   const high = Math.max(1, ...values);
-  const start = points[0].peak, end = points.at(-1).peak;
+  const start = Math.min(...points.map(({peak}) => peak)), end = Math.max(...points.map(({peak}) => peak));
   const x = (amplitude) => 62 + (amplitude - start) / (end - start) * 350;
   const y = (value) => 115 - (value - low) / (high - low) * 89;
   const addText = (text, x, y, anchor = 'middle') =>
@@ -32,28 +33,33 @@ function sweepChart(points, key, label, unit, selectPoint, reference) {
     const title = svg('title', {}, '1 dB compression reference');
     plot.lastElementChild.append(title);
   }
-  let path = '';
-  let previous = false;
   const markers = new Map();
-  points.forEach((point, index) => {
-    const value = point[key];
-    if (value === null) {
-      previous = false;
-      return;
-    }
-    const px = x(point.peak), py = y(value);
-    path += (previous ? 'L' : 'M') + px + ',' + py;
-    previous = true;
-    const dot = svg('circle', {cx: px, cy: py, r: 3, fill: 'currentColor', class: 'sweep-point'});
-    dot.append(svg('title', {}, point.peak + ' V peak: ' + value.toFixed(3) + ' ' + unit));
-    dot.addEventListener('click', () => selectPoint(index));
-    markers.set(index, dot);
-  });
-  plot.append(svg('path', {d: path, fill: 'none', stroke: 'currentColor'}), ...markers.values());
+  for (const [traceIndex, trace] of series.entries()) {
+    let path = '';
+    let previous = false;
+    const dots = [];
+    trace.points.forEach((point, index) => {
+      const value = point[key];
+      if (value === null) {
+        previous = false;
+        return;
+      }
+      const px = x(point.peak), py = y(value);
+      path += (previous ? 'L' : 'M') + px + ',' + py;
+      previous = true;
+      const dot = svg('circle', {cx: px, cy: py, r: 3, fill: trace.colour, class: 'sweep-point'});
+      const description = point.peak + ' V peak: ' + value.toFixed(3) + ' ' + unit;
+      dot.append(svg('title', {}, trace.label ? trace.label + ' · ' + description : description));
+      dot.addEventListener('click', () => selectPoint(traceIndex, index));
+      markers.set(traceIndex + ':' + index, dot);
+      dots.push(dot);
+    });
+    plot.append(svg('path', {d: path, fill: 'none', stroke: trace.colour}), ...dots);
+  }
   return {
     plot,
-    highlight(index) {
-      for (const [point, marker] of markers) marker.setAttribute('r', point === index ? '5' : '3');
+    highlight(traceIndex, index) {
+      for (const [point, marker] of markers) marker.setAttribute('r', point === traceIndex + ':' + index ? '5' : '3');
     },
   };
 }
@@ -81,13 +87,15 @@ export function showSweepResults(container, waveforms, { saveCsv, saveDeck }) {
   deck.textContent = 'Save selected .cir';
   deck.onclick = () => saveDeck(Number(picker.value));
 
+  const series = [{points, colour: 'currentColor'}];
+  const choose = (_, index) => selectPoint(index);
   const charts = [
-    sweepChart(points, 'compressionDb', 'Gain compression', 'dB', selectPoint, 1),
-    sweepChart(points, 'thdPercent', 'THD (harmonics 2–5)', '%', selectPoint),
+    sweepChart(series, 'compressionDb', 'Gain compression', 'dB', choose, 1),
+    sweepChart(series, 'thdPercent', 'THD (harmonics 2–5)', '%', choose),
   ];
   function selectPoint(index) {
     picker.value = String(index);
-    for (const chart of charts) chart.highlight(index);
+    for (const chart of charts) chart.highlight(0, index);
     waveform.replaceChildren();
     showTransientResult(waveform, waveforms[index], baseline.gainDb);
   }
