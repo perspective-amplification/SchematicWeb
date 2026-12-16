@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Oliver Gardiner
+import { exportSpice, spiceAnchors } from './spice.mjs';
 import { axis, property, readDocument } from './document.mjs';
 import { addConnection, blankDocument, changeGrid, changeSymbolLayout, connectionAt, deleteSelection, editComponent, extendRoute,
   moveComponent, moveWireSegment, placeComponent, snapPoint, terminalSites, transformSelection, wireHit } from './editing.mjs';
@@ -117,7 +118,7 @@ window.addEventListener('storage', (event) => {
 });
 
 function refresh() {
-  for (const id of ['save', 'export', 'fit', 'wire-tool', 'note-tool', 'spacing', 'paste']) byId(id).disabled = !doc;
+  for (const id of ['save', 'export', 'spice', 'fit', 'wire-tool', 'note-tool', 'spacing', 'paste']) byId(id).disabled = !doc;
   byId('undo').disabled = !undo.length;
   byId('redo').disabled = !redo.length;
   byId('empty').hidden = Boolean(doc);
@@ -708,6 +709,34 @@ byId('export').onclick = () => {
   const name = sourceName.replace(/(?:\.schematic)?$/i, suffix);
   download(exportSvg(doc, viewport, appearance), 'image/svg+xml', name);
   report(`Download requested for ${name}.`);
+};
+const spiceDialog = byId('spice-dialog');
+byId('spice').onclick = () => {
+  const anchors = spiceAnchors(doc);
+  for (const [role, names] of [['source', /^(in|input)$/i], ['probe', /^(out|output)$/i]]) {
+    const select = byId('spice-' + role);
+    select.replaceChildren(new Option('Choose a port', ''));
+    const matches = anchors.filter(({reference, value}) => names.test(reference.trim()) || names.test(value.trim()));
+    for (const {id, reference, value} of anchors) {
+      select.add(new Option(value ? reference + ' · ' + value : reference, String(id)));
+    }
+    if (matches.length === 1) select.value = String(matches[0].id);
+  }
+  byId('spice-error').textContent = '';
+  spiceDialog.showModal();
+};
+byId('cancel-spice').onclick = () => spiceDialog.close();
+byId('spice-form').onsubmit = (event) => {
+  event.preventDefault();
+  try {
+    const netlist = exportSpice(doc, Number(byId('spice-source').value), Number(byId('spice-probe').value));
+    const name = sourceName.replace(/(?:\.schematic)?$/i, '.cir');
+    download(netlist, 'text/plain', name);
+    spiceDialog.close();
+    report('Download requested for ' + name + '.');
+  } catch (error) {
+    byId('spice-error').textContent = error.message;
+  }
 };
 byId('fit').onclick = fit;
 byId('undo').onclick = () => travel(undo, redo, 'Undid edit.');

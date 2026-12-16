@@ -35,6 +35,7 @@
         <button id="undo" disabled aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l-5 5 5 5m-5-5h10a5 5 0 0 1 0 10"/></svg></button>
         <button id="redo" disabled aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10"/></svg></button>
         <button id="fit" disabled aria-label="Fit drawing" title="Fit drawing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M9 9h6v6H9z"/></svg></button>
+        <button id="spice" disabled>SPICE export</button>
         <button id="appearance" aria-label="Appearance" title="Appearance"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6"/></svg></button>
       </div>
     </div>
@@ -179,6 +180,17 @@
     <div id="symbol-conflict-rows"></div>
     <button id="symbols-open">Open drawing</button>
     <button id="symbols-cancel">Cancel</button>
+  </dialog>
+  <dialog id="spice-dialog" aria-labelledby="spice-heading">
+    <form id="spice-form">
+      <h2 id="spice-heading">SPICE export</h2>
+      <p>Export a 1 V AC sweep from 10 Hz to 1 MHz. The source returns to ground.</p>
+      <p><label for="spice-source">Source port</label> <select id="spice-source" required></select></p>
+      <p><label for="spice-probe">Probe port</label> <select id="spice-probe" required></select></p>
+      <p id="spice-error" role="alert"></p>
+      <button type="submit">Save .cir</button>
+      <button id="cancel-spice" type="button">Cancel</button>
+    </form>
   </dialog>
   <dialog id="appearance-dialog">
     <form id="appearance-form" method="dialog">

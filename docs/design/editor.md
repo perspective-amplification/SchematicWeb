@@ -24,6 +24,8 @@ Drag previews are temporary. Accepted edits commit one document and selection sn
 
 ## Publishing
 
+**SPICE export** downloads a `.cir` file for a passive AC sweep. Pick the source and probe from signal ports and simple jacks. A unique `IN` or `Input` and `OUT` or `Output` are suggested. The 1 V AC source returns to a wired **Ground** symbol. The exporter supports resistors and capacitors with positive SPICE values such as `10k` and `10n`, and reports unsupported components before download. Port choices are made at export time. Run the resulting file in desktop ngspice with `ngspice -b rc-low-pass.cir`.
+
 **Appearance** sets Standard or Hand-drawn rendering, with a separate font dropdown for each style. The dropdowns identify bundled fonts, browser defaults and system fonts that may need installing. The browser chooses the actual family for its defaults. Choose **Custom system font…** to enter another installed family. Label and note sizes are also stored independently for each style. Hand-drawn offers individual or consistent symbol variation, a single or double stroke, and a looseness setting. The curves use the same seeded perturbation as Qt and retain the route endpoints. These choices are browser-profile preferences. Canvas and export use the same renderer. SVG export uses the committed document, editable text and a transparent ten-unit margin, leaving out editor overlays. The SVG references the configured font family. Viewers without that installed font use a fallback. SVG exports keep editable text and do not embed fonts.
 
 ## Custom symbols
