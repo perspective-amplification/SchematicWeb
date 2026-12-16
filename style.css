@@ -89,6 +89,11 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #new-property, #object-actions, .properties-panel .controls { border-top: var(--pa-border); padding-top: var(--pa-2); margin-top: var(--pa-2); }
 #appearance-form label { display: block; }
 #appearance-dialog { width: min(28rem, 92vw); }
+#spice-dialog { width: min(34rem, 92vw); max-width: 92vw; }
+#spice-results svg { display: block; width: 100%; }
+#spice-results th { text-align: start; }
+#spice-results td { padding-inline-start: var(--pa-3); font-family: var(--pa-font-mono); }
+#spice-diagnostics pre { max-height: 10rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 aside [hidden] { display: none; }
 #symbol-dialog, #symbol-conflicts { width: min(44rem, 92vw); max-width: 92vw; max-height: 90vh; overflow: auto; }
 #symbol-dialog label, #symbol-conflicts label { display: block; margin-top: var(--pa-2); }

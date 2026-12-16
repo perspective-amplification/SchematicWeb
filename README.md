@@ -1,8 +1,10 @@
 # SchematicWeb
 
-SchematicWeb is a dependency-free browser editor for presentation-quality guitar pedal schematics. It is an early-stage companion to the Qt editor and uses the same `.schematic` format.
+SchematicWeb is a browser editor for presentation-quality guitar pedal schematics. It is an early-stage companion to the Qt editor and uses the same `.schematic` format.
 
 Create a drawing from a blank grid, place and transform symbols, draw and reshape wires, then lay out labels and text notes. Open projects from versions 1–15, download a v15 copy and export Standard or Hand-drawn SVG. The editor includes 74 symbols and saves one browser-local recovery draft after committed edits. **Save project** downloads a copy to your device.
+
+**SPICE export** can save supported AC and DC netlists or run them locally with ngspice WebAssembly. The simulator loads on demand, so opening and editing drawings does not load the engine.
 
 Use **Manage symbols** to import custom SVG artwork with optional Qt sidecar metadata, export symbol files, or back up and restore the writable library. Drawings embed the definitions they use.
 

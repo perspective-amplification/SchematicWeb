@@ -749,6 +749,9 @@ byId('spice').onclick = () => {
   }
   spiceTransistor.onchange();
   byId('spice-volts').value = '9';
+  byId('spice-status').textContent = '';
+  byId('spice-results').replaceChildren();
+  byId('spice-diagnostics').hidden = true;
   spiceDialog.showModal();
 };
 byId('cancel-spice').onclick = () => spiceDialog.close();
@@ -767,6 +770,10 @@ byId('spice-form').onsubmit = (event) => {
     } else {
       netlist = exportSpice(doc, source, Number(byId('spice-probe').value));
     }
+    if (event.submitter?.value === 'run') {
+      runSpice(netlist, bias ? 'dc' : 'ac');
+      return;
+    }
     const name = sourceName.replace(/(?:\.schematic)?$/i, '.cir');
     download(netlist, 'text/plain', name);
     spiceDialog.close();
@@ -775,6 +782,94 @@ byId('spice-form').onsubmit = (event) => {
     byId('spice-error').textContent = error.message;
   }
 };
+let spiceWorker;
+let spiceTimeout;
+
+function stopSpice(status = '') {
+  spiceWorker?.terminate();
+  spiceWorker = undefined;
+  clearTimeout(spiceTimeout);
+  byId('run-spice').disabled = false;
+  byId('stop-spice').hidden = true;
+  byId('spice-status').textContent = status;
+}
+
+function runSpice(netlist, mode) {
+  if (spiceWorker) return;
+  byId('spice-error').textContent = '';
+  byId('spice-results').replaceChildren();
+  byId('spice-diagnostics').hidden = true;
+  const worker = new Worker(new URL('./spice-worker.mjs', import.meta.url));
+  spiceWorker = worker;
+  byId('run-spice').disabled = true;
+  byId('stop-spice').hidden = false;
+  byId('spice-status').textContent = 'Running ngspice…';
+  spiceTimeout = setTimeout(() => stopSpice('ngspice timed out.'), 60000);
+  worker.onerror = () => {
+    if (worker === spiceWorker) stopSpice('The ngspice worker could not start.');
+  };
+  worker.onmessage = ({data}) => {
+    if (worker !== spiceWorker) return;
+    stopSpice(data.error || 'Simulation complete.');
+    const diagnostics = byId('spice-diagnostics');
+    diagnostics.querySelector('pre').textContent = data.log.join('\n');
+    diagnostics.hidden = !data.log.length;
+    if (!data.error) showSpiceResult(data);
+  };
+  worker.postMessage({netlist, mode});
+}
+byId('stop-spice').onclick = () => stopSpice('Simulation cancelled.');
+spiceDialog.addEventListener('close', () => stopSpice());
+
+function showSpiceResult(result) {
+  const container = byId('spice-results');
+  if (result.mode === 'dc') {
+    const table = document.createElement('table');
+    const caption = table.createCaption();
+    caption.textContent = 'DC operating point';
+    for (const role of npnRoles) {
+      addResultRow(table, role + ' voltage', result.values[role].toFixed(6) + ' V');
+    }
+    addResultRow(table, 'collector current', (result.values.current * 1000).toFixed(5) + ' mA');
+    container.append(table);
+    return;
+  }
+
+  const {frequencies, magnitude, cutoff} = result;
+  const summary = document.createElement('p');
+  summary.textContent = cutoff === null ? 'No −3 dB crossing in this sweep.' :
+    '−3 dB cutoff relative to sweep start: ' + cutoff.toFixed(2) + ' Hz';
+  const plot = svg('svg', {viewBox: '0 0 450 205', role: 'img', 'aria-label': 'AC gain in decibels versus logarithmic frequency in hertz'});
+  const gains = magnitude.map((v) => 20 * Math.log10(Math.max(v, 1e-12)));
+  const top = Math.ceil(Math.max(...gains) / 10) * 10;
+  const bottom = Math.min(top - 10, Math.floor(Math.min(...gains) / 10) * 10);
+  const start = Math.log10(frequencies[0]), end = Math.log10(frequencies.at(-1));
+  const x = (f) => 55 + 380 * (Math.log10(f) - start) / (end - start);
+  const y = (g) => 18 + 145 * (top - g) / (top - bottom);
+  plot.append(svg('path', {d: 'M55 18V163H435', fill: 'none', stroke: 'currentColor'}));
+  for (const gain of [top, (top + bottom) / 2, bottom]) {
+    plot.append(svg('text', {x: 49, y: y(gain) + 4, 'text-anchor': 'end', fill: 'currentColor', 'font-size': 11}, gain + ' dB'));
+  }
+  for (let decade = Math.ceil(start); decade <= end; decade++) {
+    const f = 10 ** decade;
+    plot.append(svg('text', {x: x(f), y: 182, 'text-anchor': 'middle', fill: 'currentColor', 'font-size': 10},
+      f >= 1000 ? f / 1000 + 'k' : String(f)));
+  }
+  plot.append(svg('text', {x: 245, y: 200, 'text-anchor': 'middle', fill: 'currentColor', 'font-size': 11}, 'Frequency (Hz)'));
+  plot.append(svg('polyline', {points: gains.map((gain, i) => x(frequencies[i]) + ',' + y(gain)).join(' '),
+    fill: 'none', stroke: 'currentColor', 'stroke-width': 2}));
+  container.append(summary, plot);
+}
+
+function addResultRow(table, label, value) {
+  const row = table.insertRow();
+  const heading = document.createElement('th');
+  heading.scope = 'row';
+  heading.textContent = label;
+  row.append(heading);
+  row.insertCell().textContent = value;
+}
+
 byId('fit').onclick = fit;
 byId('undo').onclick = () => travel(undo, redo, 'Undid edit.');
 byId('redo').onclick = () => travel(redo, undo, 'Redid edit.');

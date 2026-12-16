@@ -1,6 +1,10 @@
 # Dependencies and licences
 
-SchematicWeb ships no third-party runtime libraries or generated bundles. It uses built-in browser APIs. The checks use Node's built-in test runner.
+The editor uses built-in browser APIs. The checks use Node's built-in test runner.
+
+## Optional simulation runtime
+
+**Run in browser** loads ngspice 47 locally in a Web Worker. The JS and WebAssembly artifacts come from [Chris Collins's ngspice 47 build](https://geekychris.github.io/tools/spice/). See the [licence notices](../vendor/ngspice/LICENSE.txt) and [build and source information](../vendor/ngspice/README.md).
 
 The symbol JSON files and manifest were copied intact from [Schematic](https://github.com/perspective-amplification/schematic). Symbol artwork is [CC0-1.0](../symbols/LICENSE-ARTWORK). The bundled RC low-pass drawing is the Schematic format example.
 

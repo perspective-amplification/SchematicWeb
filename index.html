@@ -202,8 +202,13 @@
       </fieldset>
       <p>The source returns to ground.</p>
       <p id="spice-error" role="alert"></p>
-      <button type="submit">Save .cir</button>
-      <button id="cancel-spice" type="button">Cancel</button>
+      <button type="submit" value="save">Save .cir</button>
+      <button id="run-spice" type="submit" value="run">Run in browser</button>
+      <button id="stop-spice" type="button" hidden>Cancel run</button>
+      <button id="cancel-spice" type="button">Close</button>
+      <p id="spice-status" role="status"></p>
+      <div id="spice-results"></div>
+      <details id="spice-diagnostics" hidden><summary>ngspice output</summary><pre></pre></details>
     </form>
   </dialog>
   <dialog id="appearance-dialog">
