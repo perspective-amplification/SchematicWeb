@@ -7,6 +7,7 @@ import { addConnection, blankDocument, changeGrid, changeSymbolLayout, connectio
   moveComponent, moveWireSegment, placeComponent, snapPoint, terminalSites, transformSelection, wireHit } from './editing.mjs';
 import { drawing, exportSvg, svg, symbolThumbnail } from './drawing.mjs';
 import { defaultAppearance } from './hand-drawn.mjs';
+import { setupSpiceEditor } from './spice-setup-editor.mjs';
 import { setupSymbolWorkflow } from './symbol-workflow.mjs';
 import { addNote, copyFragment, emptySelection, fragmentFormat, pasteFragment, selectionSize,
   updateNote, updateProperties } from './layout.mjs';
@@ -357,6 +358,7 @@ function fit() {
 }
 
 function activate(parsed, name, restored = false) {
+  spiceSetupEditor.reset();
   selection = emptySelection();
   draw(parsed.doc, selection);
   doc = parsed.doc;
@@ -713,6 +715,9 @@ byId('export').onclick = () => {
 };
 const spiceDialog = byId('spice-dialog');
 const spiceAnalysis = byId('spice-analysis');
+const spiceSetupEditor = setupSpiceEditor(byId('spice-setup'), {
+  getDocument: () => doc, getSourceName: () => sourceName, download,
+});
 function setSpicePort(select, names) {
   const anchors = spiceAnchors(doc);
   select.replaceChildren(new Option('Choose a port', ''));
@@ -730,7 +735,8 @@ spiceAnalysis.onchange = () => {
   byId('spice-setup').hidden = byId('spice-setup').disabled = !setup;
   byId('spice-source-row').hidden = byId('spice-return-note').hidden = byId('spice-source').disabled = setup;
   byId('spice-source-label').textContent = bias ? 'Supply port' : 'Source port';
-  if (!setup) setSpicePort(byId('spice-source'), bias ? /^(vcc|vdd|supply|9v)$/i : /^(in|input)$/i);
+  if (setup) spiceSetupEditor.prepare();
+  else setSpicePort(byId('spice-source'), bias ? /^(vcc|vdd|supply|9v)$/i : /^(in|input)$/i);
   byId('spice-error').textContent = '';
 };
 const spiceTransistor = byId('spice-transistor');
@@ -759,19 +765,15 @@ byId('spice').onclick = () => {
   spiceDialog.showModal();
 };
 byId('cancel-spice').onclick = () => spiceDialog.close();
-byId('spice-form').onsubmit = async (event) => {
+byId('spice-form').onsubmit = (event) => {
   event.preventDefault();
   try {
     const source = Number(byId('spice-source').value);
     const analysis = spiceAnalysis.value;
     let netlist;
     if (analysis.startsWith('setup-')) {
-      const drawing = doc;
-      const setupFile = byId('spice-setup-file').files[0];
-      const modelFiles = [...byId('spice-models').files];
-      const [setupText, ...models] = await Promise.all([setupFile, ...modelFiles].map((file) => file.text()));
-      if (!spiceDialog.open || drawing !== doc) return;
-      netlist = exportMappedSpice(drawing, JSON.parse(setupText.replace(/^\uFEFF/, '')), models, analysis.slice(6));
+      const {setup, modelTexts} = spiceSetupEditor.current();
+      netlist = exportMappedSpice(doc, setup, modelTexts, analysis.slice(6));
     } else if (analysis === 'dc') {
       const pins = Object.fromEntries(npnRoles.map((role) => [
         role, parseInt(byId('spice-' + role).value, 10),

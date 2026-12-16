@@ -89,7 +89,16 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #new-property, #object-actions, .properties-panel .controls { border-top: var(--pa-border); padding-top: var(--pa-2); margin-top: var(--pa-2); }
 #appearance-form label { display: block; }
 #appearance-dialog { width: min(28rem, 92vw); }
-#spice-dialog { width: min(34rem, 92vw); max-width: 92vw; }
+#spice-dialog { width: min(38rem, 92vw); max-width: 92vw; max-height: 90vh; overflow: auto; }
+#spice-setup { min-inline-size: 0; border: var(--pa-border); }
+#spice-setup details { margin-block: var(--pa-2); border-top: var(--pa-border); padding-top: var(--pa-2); }
+#spice-setup summary { cursor: pointer; font-weight: 600; }
+#spice-setup label { display: grid; gap: var(--pa-1); font-size: var(--pa-text-sm); }
+#spice-setup select, #spice-setup input { width: 100%; min-width: 0; }
+#setup-sources > div, #setup-bindings fieldset, #setup-probes > div { display: grid; gap: var(--pa-2); margin-block: var(--pa-2); }
+#setup-bindings fieldset { min-inline-size: 0; border: var(--pa-border); }
+#setup-wipers { display: grid; gap: var(--pa-2); }
+.setup-actions { display: flex; gap: var(--pa-2); flex-wrap: wrap; align-items: end; }
 #spice-results svg { display: block; width: 100%; }
 #spice-results th { text-align: start; }
 #spice-results td { padding-inline-start: var(--pa-3); font-family: var(--pa-font-mono); }

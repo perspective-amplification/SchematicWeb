@@ -10,6 +10,8 @@ const families = new Map([
   ['NPN.Compact30', {prefix: 'Q', type: 'npn', pins: ['collector', 'base', 'emitter']}],
   ['OpAmp.Grid10.NoSupplies', {prefix: 'X', type: 'subckt'}],
 ]);
+export const mappedDevice = (kind) => families.get(kind);
+
 const portKinds = new Set(['Port.Input', 'Port.Output', 'Rail.VCC']);
 const name = /^[a-z0-9_]+$/i;
 
@@ -50,7 +52,7 @@ function linearPolySource(line) {
 }
 
 // Import model declarations and self-contained subcircuits, with no SPICE control commands.
-function readModels(texts) {
+export function readModels(texts) {
   const models = new Map();
   for (const text of texts) {
     let entry;

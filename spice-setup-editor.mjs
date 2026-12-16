@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Oliver Gardiner
+
+import { endpointKey, property } from './document.mjs';
+import { mappedDevice, readModels } from './mapped-spice.mjs';
+
+const sourceFields = [
+  ['supply', 'DC supply', 'volts', 'Voltage (V)'],
+  ['bias', 'DC reference', 'volts', 'Voltage (V)'],
+  ['input', 'AC input (1 V)', 'ohms', 'Source impedance (Ω)'],
+  ['output', 'Output', 'ohms', 'Load impedance (Ω)'],
+];
+
+const anchorValue = (anchor) => Array.isArray(anchor) && anchor.length === 2 ? JSON.stringify(anchor) : '';
+const readAnchor = (select) => select.value ? JSON.parse(select.value) : null;
+
+function labelled(text, control) {
+  const label = document.createElement('label');
+  label.append(text, control);
+  return label;
+}
+
+function selectOptions(prompt, choices, value) {
+  const select = document.createElement('select');
+  select.add(new Option(prompt, ''));
+  for (const [label, key] of choices) select.add(new Option(label, key));
+  if (value && !choices.some(([, key]) => key === value)) {
+    select.add(new Option('Unavailable: ' + value, value));
+  }
+  select.value = value || '';
+  return select;
+}
+
+export function setupSpiceEditor(root, { getDocument, getSourceName, download }) {
+  const byId = (id) => root.querySelector('#' + id);
+  const sources = byId('setup-sources');
+  const wipers = byId('setup-wipers');
+  const bindings = byId('setup-bindings');
+  const probes = byId('setup-probes');
+  const setupFile = byId('spice-setup-file');
+  const modelFiles = byId('spice-models');
+  const status = byId('setup-status');
+  let setup;
+  let modelTexts = [];
+  let models = new Map();
+  let setupRequest = 0;
+  let modelRequest = 0;
+  let pendingImport = false;
+
+  function overview() {
+    const drawing = getDocument();
+    const symbols = new Map(drawing.symbols.map((symbol) => [symbol.id, symbol]));
+    const connected = new Set(drawing.wires.flatMap(({start, end}) => [endpointKey(start), endpointKey(end)]));
+    return drawing.components.map((part) => {
+      const ref = property(part, 'reference').value;
+      const value = property(part, 'value').value;
+      const pins = symbols.get(part.kind).terminals.map(({name}, index) => ({
+        name, wired: connected.has(endpointKey({component: part.id, terminal: index})),
+      }));
+      return {ref, value, kind: part.kind, device: mappedDevice(part.kind), pins};
+    });
+  }
+
+  function anchors(parts) {
+    return parts.flatMap(({ref, value, pins}) => pins.filter(({wired}) => wired).map(({name}) => [
+      ref + ' · ' + name + (value ? ' (' + value + ')' : ''), anchorValue([ref, name]),
+    ]));
+  }
+
+  function anchorSelect(choices, value) {
+    return selectOptions('Choose a connected terminal', choices, anchorValue(value));
+  }
+
+  function numeric(value, max) {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.step = 'any';
+    input.min = '0';
+    if (max) input.max = max;
+    if (Number.isFinite(value)) input.value = value;
+    return input;
+  }
+
+  function read() {
+    if (!setup) return;
+    setup.return = readAnchor(sources.querySelector('[data-role=return] select'));
+    for (const [role, , quantity] of sourceFields) {
+      const row = sources.querySelector('[data-role=' + role + ']');
+      const number = row.querySelector('input').valueAsNumber;
+      setup[role] = { at: readAnchor(row.querySelector('select')), [quantity]: Number.isFinite(number) ? number : null };
+    }
+    setup.wipers = Object.fromEntries([...wipers.querySelectorAll('input')].map((input) =>
+      [input.dataset.ref, Number.isFinite(input.valueAsNumber) ? input.valueAsNumber / 100 : null]));
+    readBindings();
+    const probeEntries = [...probes.children].map((row) =>
+      [row.querySelector('input').value.trim(), readAnchor(row.querySelector('select'))]);
+    if (probeEntries.some(([name, anchor]) => !/^[a-z0-9_]+$/i.test(name) || !anchor) ||
+        new Set(probeEntries.map(([name]) => name)).size !== probeEntries.length) {
+      throw new Error('Give every probe a unique name using letters, digits or underscores and choose its terminal.');
+    }
+    setup.probes = Object.fromEntries(probeEntries);
+  }
+
+  function readBindings() {
+    // Capture pin edits before a model selection changes the number of rows.
+    const rows = [...bindings.querySelectorAll('[data-ref]')];
+    setup.bindings = Object.fromEntries(rows.map((row) => [
+      row.dataset.ref, {
+        model: row.querySelector('[data-model]').value,
+        pins: [...row.querySelectorAll('[data-pin]')].map(({value}) =>
+          value.startsWith('[') ? JSON.parse(value) : value || null),
+      },
+    ]));
+  }
+
+  function renderBindings(parts, terminals) {
+    bindings.replaceChildren();
+    for (const part of parts.filter(({device}) => device)) {
+      const saved = Object.hasOwn(setup.bindings, part.ref) ? setup.bindings[part.ref] : undefined;
+      const row = document.createElement('fieldset');
+      row.dataset.ref = part.ref;
+      const legend = document.createElement('legend');
+      legend.textContent = part.ref + (part.value ? ' · ' + part.value : '');
+      const choices = [...models.values()].filter(({type}) => type === part.device.type)
+        .map(({key}) => [key, key]);
+      const selected = typeof saved?.model === 'string' ? saved.model.toLowerCase() : '';
+      const model = selectOptions('Choose an imported model', choices, selected);
+      model.dataset.model = '';
+      row.append(legend, labelled('Model', model));
+      const ports = part.device.pins ?? models.get(selected)?.ports ??
+        (Array.isArray(saved?.pins) ? saved.pins.map((_, index) => String(index + 1)) : []);
+      const ownPins = part.pins.filter(({wired}) => wired).map(({name}) => ['This component · ' + name, name]);
+      ports.forEach((port, index) => {
+        const mapped = Array.isArray(saved?.pins) ? saved.pins[index] : undefined;
+        const field = selectOptions('Choose a terminal', part.device.pins ? ownPins : [...ownPins, ...terminals],
+          typeof mapped === 'string' ? mapped : anchorValue(mapped));
+        field.dataset.pin = String(index);
+        row.append(labelled('Model pin ' + port, field));
+      });
+      model.onchange = () => {
+        readBindings();
+        renderBindings(parts, terminals);
+        [...bindings.querySelectorAll('[data-ref]')].find(({dataset}) => dataset.ref === part.ref)
+          ?.querySelector('[data-model]').focus();
+      };
+      const peers = parts.filter((other) => other.ref !== part.ref && other.kind === part.kind);
+      if (peers.length && selected && ports.length) {
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.textContent = 'Apply to all ' + part.kind.split('.')[0] + ' symbols';
+        copy.onclick = () => {
+          readBindings();
+          for (const peer of peers) {
+            Object.assign(setup.bindings[peer.ref], structuredClone(setup.bindings[part.ref]));
+          }
+          renderBindings(parts, terminals);
+          status.textContent = 'Copied the binding to ' + peers.map(({ref}) => ref).join(', ') + '.';
+        };
+        row.append(copy);
+      }
+      bindings.append(row);
+    }
+  }
+
+  function addProbe(terminals, name = '', at) {
+    const row = document.createElement('div');
+    const input = document.createElement('input');
+    input.value = name;
+    input.type = 'text';
+    const remove = document.createElement('button');
+    remove.textContent = 'Remove probe';
+    remove.type = 'button';
+    remove.onclick = () => row.remove();
+    row.append(labelled('Probe name', input), labelled('Terminal', anchorSelect(terminals, at)), remove);
+    probes.append(row);
+    return input;
+  }
+
+  function render() {
+    const parts = overview();
+    const terminals = anchors(parts);
+    const terminalRow = document.createElement('div');
+    terminalRow.dataset.role = 'return';
+    terminalRow.append(labelled('Ground return', anchorSelect(terminals, setup.return)));
+    sources.replaceChildren(terminalRow);
+    for (const [role, label, quantity, unit] of sourceFields) {
+      const row = document.createElement('div');
+      row.dataset.role = role;
+      row.append(labelled(label, anchorSelect(terminals, setup[role]?.at)),
+        labelled(label + ' · ' + unit, numeric(setup[role]?.[quantity])));
+      sources.append(row);
+    }
+
+    wipers.replaceChildren();
+    for (const {ref} of parts.filter(({kind}) => kind === 'Potentiometer')) {
+      const value = setup.wipers[ref];
+      const input = numeric(Number.isFinite(value) ? value * 100 : null, '100');
+      input.dataset.ref = ref;
+      wipers.append(labelled(ref + ' wiper (%)', input));
+    }
+    wipers.parentElement.hidden = !wipers.children.length;
+
+    renderBindings(parts, terminals);
+    probes.replaceChildren();
+    for (const [name, at] of Object.entries(setup.probes)) addProbe(terminals, name, at);
+    byId('setup-add-probe').onclick = () => addProbe(terminals).focus();
+  }
+
+  function open(value) {
+    if (value?.version !== 1) throw new Error('Expected a version 1 simulation setup.');
+    setup = {...value, wipers: value.wipers ?? {}, bindings: value.bindings ?? {}, probes: value.probes ?? {}};
+    render();
+  }
+
+  function editorAction(action) {
+    return async () => {
+      try { await action(); }
+      catch (error) { status.textContent = error.message; }
+    };
+  }
+
+  setupFile.onchange = editorAction(async () => {
+    const file = setupFile.files[0];
+    setupFile.value = '';
+    if (!file) return;
+    const ticket = ++setupRequest;
+    const candidate = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+    if (ticket !== setupRequest) return;
+    open(candidate);
+    const missing = [...new Set(Object.values(setup.bindings)
+      .map((binding) => String(binding?.model || '').toLowerCase())
+      .filter((model) => model && !models.has(model)))];
+    status.textContent = 'Opened ' + file.name + '.' +
+      (missing.length ? ' Reattach model files for ' + missing.join(', ') + '.' : '');
+  });
+
+  modelFiles.onchange = editorAction(async () => {
+    const files = [...modelFiles.files];
+    if (!files.length) return;
+    const ticket = ++modelRequest;
+    pendingImport = true;
+    try {
+      const texts = await Promise.all(files.map((file) => file.text()));
+      if (ticket !== modelRequest) return;
+      const imported = readModels(texts);
+      readBindings();
+      modelTexts = texts;
+      models = imported;
+      const parts = overview();
+      renderBindings(parts, anchors(parts));
+      status.textContent = 'Imported ' + [...models.keys()].join(', ') + '.';
+    } finally {
+      if (ticket === modelRequest) {
+        pendingImport = false;
+        modelFiles.value = '';
+      }
+    }
+  });
+
+  byId('setup-new').onclick = editorAction(() => {
+    ++setupRequest;
+    open({version: 1});
+    status.textContent = 'New simulation setup.';
+  });
+  byId('setup-save').onclick = editorAction(() => {
+    read();
+    const name = getSourceName().replace(/(?:\.schematic)?$/i, '.spice.json');
+    download(JSON.stringify(setup, null, 2) + '\n', 'application/json', name);
+    status.textContent = 'Save requested for ' + name + '.';
+  });
+
+  return {
+    prepare() { if (!setup) open({version: 1}); },
+    reset() {
+      ++setupRequest;
+      ++modelRequest;
+      pendingImport = false;
+      modelFiles.value = '';
+      setup = undefined;
+      models = new Map();
+      modelTexts = [];
+      status.textContent = '';
+    },
+    current() {
+      if (pendingImport) throw new Error('Wait for the model imports to finish.');
+      read();
+      return {setup, modelTexts};
+    },
+  };
+}

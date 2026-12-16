@@ -1,6 +1,6 @@
 # VPA Core simulation
 
-Open the [VPA Core drawing](../../examples/VPACore.schematic). Under **SPICE export**, choose **Setup · DC operating point**, load the [VPA setup JSON](../../examples/vpa-core.spice.json), and select the four local model files. Use **Save .cir** for desktop ngspice or **Run in browser**. Check the DC result before changing the analysis to **Setup · AC sweep**.
+Open the [VPA Core drawing](../../examples/VPACore.schematic). Under **SPICE export**, choose **Setup · DC operating point**, use **Open setup** to load the [VPA setup JSON](../../examples/vpa-core.spice.json), and select the four local model files under **Import model files**. The source settings and numbered model pin mappings are editable in the dialog. **Save setup** downloads a companion file without the model files. Use **Save .cir** for desktop ngspice or **Run in browser**. Check the DC result before changing the analysis to **Setup · AC sweep**.
 
 ## Model files
 
