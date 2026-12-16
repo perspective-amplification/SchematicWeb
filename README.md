@@ -12,6 +12,10 @@ Append `?file=` and the URL-encoded address of a hosted `.schematic` file to the
 
 Use a direct HTTPS link to the file. If the file is on another origin, its server must allow the editor origin through CORS. For a public file, the server can send `Access-Control-Allow-Origin: *`. The editor prompts about an existing recovery draft first. Restore opens the draft, while Discard continues to the linked file.
 
+## Deploy to GitHub Pages
+
+Push a version tag such as `v1.2.0` on a commit that includes the Pages workflow to test and deploy that tagged revision. To deploy from `main`, run **Deploy SchematicWeb to Pages** manually from the repository's Actions tab and select `main`.
+
 ## Build and run
 
 Serve this folder over HTTP. With Python installed, run the following from the repository root.
