@@ -89,7 +89,7 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #new-property, #object-actions, .properties-panel .controls { border-top: var(--pa-border); padding-top: var(--pa-2); margin-top: var(--pa-2); }
 #appearance-form label { display: block; }
 #appearance-dialog { width: min(28rem, 92vw); }
-#spice-dialog { width: min(38rem, 92vw); max-width: 92vw; max-height: 90vh; overflow: auto; }
+#spice-dialog, #knob-results-dialog { width: min(38rem, 92vw); max-width: 92vw; max-height: 90vh; overflow: auto; }
 #spice-setup { min-inline-size: 0; border: var(--pa-border); }
 #spice-setup details { margin-block: var(--pa-2); border-top: var(--pa-border); padding-top: var(--pa-2); }
 #spice-setup summary { cursor: pointer; font-weight: 600; }
@@ -103,14 +103,14 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #setup-transient label, #setup-sweep label { margin-block: var(--pa-2); }
 #setup-sweep .sweep-detail-toggle { display: flex; align-items: center; gap: var(--pa-2); }
 #setup-sweep .sweep-detail-toggle input { width: auto; }
-#spice-results .sweep-point { cursor: pointer; }
+#spice-results .sweep-point, #knob-archive-results .sweep-point { cursor: pointer; }
 #setup-sweep .sweep-detail-toggle[hidden] { display: none; }
 .knob-table { overflow-x: auto; }
 .knob-table table { width: 100%; border-collapse: collapse; font-size: var(--pa-text-sm); }
 .knob-table td, .knob-table th { padding: var(--pa-1); border-bottom: var(--pa-border); }
 .knob-table td:first-child { white-space: nowrap; }
 #setup-knobs label { margin-block: var(--pa-2); }
-#spice-results svg { display: block; width: 100%; }
+#spice-results svg, #knob-archive-results svg { display: block; width: 100%; }
 #spice-results th { text-align: start; }
 #spice-results td { padding-inline-start: var(--pa-3); font-family: var(--pa-font-mono); }
 #spice-diagnostics pre { max-height: 10rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

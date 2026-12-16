@@ -9,6 +9,7 @@ import { drawing, exportSvg, svg, symbolThumbnail } from './drawing.mjs';
 import { defaultAppearance } from './hand-drawn.mjs';
 import { transientReferenceKey } from './spice-transient.mjs';
 import { knobCases, refineBracket } from './spice-knob-sweep.mjs';
+import { knobResultsMaxBytes, readKnobResults, saveKnobResults } from './spice-knob-archive.mjs';
 import { showKnobResults } from './spice-knob-results.mjs';
 import { sweepLevels } from './spice-sweep.mjs';
 import { showSweepResults } from './spice-sweep-results.mjs';
@@ -783,7 +784,13 @@ byId('spice-form').onsubmit = (event) => {
     if (analysis.startsWith('setup-')) {
       const {setup, modelTexts} = spiceSetupEditor.current();
       if (analysis === 'setup-knobs') {
-        runKnobSweep(knobCases(doc, setup, modelTexts));
+        const {frequency, duration, step, offset} = setup.transient;
+        const metadata = {
+          drawing: sourceName, engine: 'ngspice 47', createdAt: new Date().toISOString(),
+          knobs: [...setup.knobSweep], sine: {frequency, duration, step, offset},
+          models: [...new Set(Object.values(setup.bindings).map(({model}) => model))].filter(Boolean),
+        };
+        runKnobSweep(knobCases(doc, setup, modelTexts), metadata);
         return;
       }
       if (analysis === 'setup-sweep') {
@@ -899,8 +906,39 @@ function runSpice(decks, mode, levels = []) {
   }, levels.length ? 'Sweep complete · ' + decks.length + ' points.' : 'Simulation complete.');
 }
 
-function runKnobSweep(groups) {
-  const stem = sourceName.replace(/\.schematic$/i, '');
+function displayKnobResults(container, metadata, groups, view) {
+  const stem = metadata.drawing.replace(/\.schematic$/i, '').replace(/[<>:"/\\|?*]/g, '-');
+  showKnobResults(container, groups, {
+    metadata, view,
+    saveCsv: (csv, suffix) => download(csv, 'text/csv', stem + '-' + suffix + '.csv'),
+    saveResults: (selection) =>
+      download(saveKnobResults(metadata, groups, selection), 'application/json', stem + '.knob-results.json'),
+  });
+}
+
+const knobResultsDialog = byId('knob-results-dialog');
+byId('open-knob-results').onclick = () => knobResultsDialog.showModal();
+let knobResultsRequest = 0;
+byId('knob-results-file').onchange = async (event) => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  const ticket = ++knobResultsRequest;
+  const status = byId('knob-results-status');
+  try {
+    if (file.size > knobResultsMaxBytes) throw new Error('The results file exceeds 24 MiB.');
+    const {metadata, groups, view} = readKnobResults(await file.text());
+    if (ticket !== knobResultsRequest) return;
+    displayKnobResults(byId('knob-archive-results'), metadata, groups, view);
+    const count = groups.reduce((total, group) => total + group.waveforms.length, 0);
+    status.textContent = 'Opened ' + file.name + ' · ' + count + ' amplitude points.';
+  } catch (error) {
+    if (ticket === knobResultsRequest) status.textContent = 'Could not open results. ' + error.message;
+  }
+};
+knobResultsDialog.addEventListener('close', () => ++knobResultsRequest);
+
+function runKnobSweep(groups, metadata) {
   const transientJob = (group, peak, coarseLast = false) => ({
     group, mode: 'setup-tran', netlist: group.deck(peak), label: group.label + ' · ' + peak + ' V peak',
     coarseLast,
@@ -918,9 +956,7 @@ function runKnobSweep(groups) {
     if (coarseLast) jobs.push(...refineBracket(group.waveforms).map((peak) => transientJob(group, peak)));
   }, () => {
     for (const group of groups) group.waveforms.sort((a, b) => a.peak - b.peak);
-    showKnobResults(byId('spice-results'), groups, (csv, suffix) => {
-      download(csv, 'text/csv', stem + '-' + suffix + '.csv');
-    });
+    displayKnobResults(byId('spice-results'), metadata, groups);
   }, 'Knob sweep complete · ' + groups.length + ' settings.');
 }
 byId('stop-spice').onclick = () => stopSpice('Simulation cancelled.');

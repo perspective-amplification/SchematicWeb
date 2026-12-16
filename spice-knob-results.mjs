@@ -14,10 +14,12 @@ function bracketLabel(bracket) {
   return bracket.lower === null ? '≤ ' + bracket.upper : bracket.lower + '–' + bracket.upper;
 }
 
-export function showKnobResults(container, groups, saveCsv) {
+export function showKnobResults(container, groups, { metadata, saveCsv, saveResults, view }) {
   const cases = groups.map((group, index) => ({
     ...group, ...knobSummary(group.waveforms), colour: colours[index],
   }));
+  const run = document.createElement('p');
+  run.textContent = metadata.drawing + ' · ' + metadata.engine + ' · ' + metadata.sine.frequency + ' Hz';
   const summary = document.createElement('p');
   summary.textContent = 'Each curve uses its own low-level gain reference. Flattening flags a waveform that spends at least 12% of a cycle near either output extreme.';
   const table = document.createElement('table');
@@ -36,8 +38,8 @@ export function showKnobResults(container, groups, saveCsv) {
   }
 
   const body = table.createTBody();
-  const visible = new Set([4]);
-  let caseIndex = 4, pointIndex = 0, charts = [], displayed = [];
+  const visible = new Set(view?.visible ?? [4]);
+  let caseIndex = view?.caseIndex ?? 4, pointIndex = view?.pointIndex ?? 0, charts = [], displayed = [];
   const picks = document.createElement('div');
   const chooseCase = document.createElement('select');
   chooseCase.id = 'spice-knob-case';
@@ -60,6 +62,11 @@ export function showKnobResults(container, groups, saveCsv) {
   comparison.id = 'save-knob-comparison';
   comparison.textContent = 'Save comparison CSV';
   comparison.onclick = () => saveCsv(knobComparisonCsv(cases), 'knob-comparison');
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.id = 'save-knob-results';
+  save.textContent = 'Save sweep results';
+  save.onclick = () => saveResults({visible: [...visible], caseIndex, pointIndex});
   const waveformDownload = document.createElement('button');
   waveformDownload.type = 'button';
   waveformDownload.id = 'save-knob-waveform';
@@ -139,7 +146,7 @@ export function showKnobResults(container, groups, saveCsv) {
   const tableArea = document.createElement('div');
   tableArea.className = 'knob-table';
   tableArea.append(table);
-  container.append(summary, comparison, tableArea, plots, picks, waveformDownload, waveform);
+  container.replaceChildren(run, summary, save, comparison, tableArea, plots, picks, waveformDownload, waveform);
   updatePlots();
-  inspect(4, 0);
+  inspect(caseIndex, pointIndex);
 }
