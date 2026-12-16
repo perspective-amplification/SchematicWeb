@@ -48,3 +48,9 @@ The gain increases through the first clipping region. The formal crossing on the
 | 2.5 µs | 49.357 V peak | 49.390 V peak |
 
 The browsers agreed with desktop to within 12 mV peak sample error at 2.50 V drive with a 5 µs maximum step and within 3.3 mV at 2.5 µs. Near the formal crossing, the gain still bracketed 1 dB in both engines, but the output traces differed by as much as 2.34 V at individual samples and 0.134 V RMS. The exact overdriven waveform is sensitive to simulator and timestep differences.
+
+## Amplitude sweep
+
+Choose **Setup · Amplitude sweep** with the same 1 kHz sine settings. The default range is 0.01 to 3 V peak with a 0.25 V main step, plus 2.30 to 2.70 V peak at 0.025 V increments. It produces 30 levels and uses 10 mV peak as the gain reference. Select plotted points or use the **Inspect waveform** control to compare settled IN and OUT. The CSV contains gain, compression, THD and output extrema for every level.
+
+Chrome and Firefox agreed with desktop ngspice within 0.016 dB of compression and 0.13 percentage points of THD across all 30 points. Between 2.45 and 2.50 V peak the lower output swing fell from about 2.22 to 1.58 V, with THD increasing from about 119% to 123% relative to the fundamental. Both points still showed gain expansion. A repeat using a 2.5 µs maximum time step matched the desktop output waveform to within 3.3 mV in the clipping region.

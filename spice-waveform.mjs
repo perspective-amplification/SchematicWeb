@@ -50,5 +50,7 @@ export function showTransientResult(container, result, reference, setReference) 
       (time * 1000).toFixed(2)));
   }
   plot.append(svg('text', {x: 245, y: 224, 'text-anchor': 'middle', fill: 'currentColor', 'font-size': 11}, 'Time (ms)'));
-  container.append(input, summary, peak, compression, referenceButton, plot);
+  container.append(input, summary, peak, compression);
+  if (setReference) container.append(referenceButton);
+  container.append(plot);
 }

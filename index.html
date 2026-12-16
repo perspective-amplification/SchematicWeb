@@ -185,7 +185,7 @@
     <form id="spice-form">
       <h2 id="spice-heading">SPICE export</h2>
       <p><label for="spice-analysis">Analysis</label>
-        <select id="spice-analysis"><option value="ac">AC sweep</option><option value="dc">DC operating point</option><option value="setup-dc">Setup · DC operating point</option><option value="setup-ac">Setup · AC sweep</option><option value="setup-tran">Setup · Sine transient</option></select>
+        <select id="spice-analysis"><option value="ac">AC sweep</option><option value="dc">DC operating point</option><option value="setup-dc">Setup · DC operating point</option><option value="setup-ac">Setup · AC sweep</option><option value="setup-tran">Setup · Sine transient</option><option value="setup-sweep">Setup · Amplitude sweep</option></select>
       </p>
       <p id="spice-source-row"><label id="spice-source-label" for="spice-source">Source port</label> <select id="spice-source" required></select></p>
       <fieldset id="spice-ac">
@@ -213,11 +213,24 @@
           <div id="setup-sources"></div>
           <fieldset id="setup-transient" hidden disabled>
             <legend>Sine transient</legend>
-            <label>Peak amplitude (V) <input id="sine-peak" type="number" step="any" required></label>
+            <label id="sine-peak-row">Peak amplitude (V) <input id="sine-peak" type="number" step="any" required></label>
             <label>Frequency (Hz) <input id="sine-frequency" type="number" step="any" required></label>
             <label>DC offset (V) <input id="sine-offset" type="number" step="any" required></label>
             <label>Duration (ms) <input id="sine-duration" type="number" step="any" required></label>
             <label>Maximum time step (µs) <input id="sine-step" type="number" step="any" required></label>
+          </fieldset>
+          <fieldset id="setup-sweep" hidden disabled>
+            <legend>Generator amplitude sweep</legend>
+            <label>Start (V peak, gain reference) <input id="sweep-start" type="number" step="any" required></label>
+            <label>Stop (V peak) <input id="sweep-stop" type="number" step="any" required></label>
+            <label>Step (V) <input id="sweep-step" type="number" step="any" required></label>
+            <label class="sweep-detail-toggle"><input id="sweep-detail" type="checkbox"> Add a fine range</label>
+            <fieldset id="sweep-detail-range">
+              <legend>Fine range</legend>
+              <label>Start (V peak) <input id="sweep-detailStart" type="number" step="any" required></label>
+              <label>Stop (V peak) <input id="sweep-detailStop" type="number" step="any" required></label>
+              <label>Step (V) <input id="sweep-detailStep" type="number" step="any" required></label>
+            </fieldset>
           </fieldset>
         </details>
         <details>
@@ -237,7 +250,7 @@
       </fieldset>
       <p id="spice-return-note">The source returns to ground.</p>
       <p id="spice-error" role="alert"></p>
-      <button type="submit" value="save">Save .cir</button>
+      <button id="spice-save-deck" type="submit" value="save">Save .cir</button>
       <button id="run-spice" type="submit" value="run">Run in browser</button>
       <button id="stop-spice" type="button" hidden>Cancel run</button>
       <button id="cancel-spice" type="button">Close</button>

@@ -3,6 +3,7 @@
 
 import { endpointKey, property } from './document.mjs';
 import { mappedDevice, readModels } from './mapped-spice.mjs';
+import { sweepDefaults } from './spice-sweep.mjs';
 
 const sourceFields = [
   ['supply', 'DC supply', 'volts', 'Voltage (V)'],
@@ -15,6 +16,8 @@ const transientFields = [
   ['peak', 1, 0.01], ['frequency', 1, 1000], ['offset', 1, 0],
   ['duration', 1000, 0.25], ['step', 1000000, 0.000005],
 ];
+
+const sweepFields = ['start', 'stop', 'step', 'detailStart', 'detailStop', 'detailStep'];
 
 const anchorValue = (anchor) => Array.isArray(anchor) && anchor.length === 2 ? JSON.stringify(anchor) : '';
 const readAnchor = (select) => select.value ? JSON.parse(select.value) : null;
@@ -45,6 +48,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
   const setupFile = byId('spice-setup-file');
   const modelFiles = byId('spice-models');
   const status = byId('setup-status');
+  const detail = byId('sweep-detail');
+  const detailRange = byId('sweep-detail-range');
+  detail.onchange = () => { detailRange.hidden = detailRange.disabled = !detail.checked; };
   let setup;
   let modelTexts = [];
   let models = new Map();
@@ -109,6 +115,13 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
         const value = byId('sine-' + key).valueAsNumber;
         return [key, Number.isFinite(value) ? value / scale : null];
       }));
+    }
+    if (setup.sweep || !byId('setup-sweep').disabled) {
+      setup.sweep = Object.fromEntries(sweepFields.map((key) => {
+        const value = byId('sweep-' + key).valueAsNumber;
+        return [key, Number.isFinite(value) ? value : null];
+      }));
+      setup.sweep.detail = detail.checked;
     }
   }
 
@@ -206,6 +219,12 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
       const value = setup.transient ? setup.transient[key] : initial;
       byId('sine-' + key).value = Number.isFinite(value) ? value * scale : '';
     }
+    for (const key of sweepFields) {
+      const value = setup.sweep ? setup.sweep[key] : sweepDefaults[key];
+      byId('sweep-' + key).value = Number.isFinite(value) ? value : '';
+    }
+    detail.checked = setup.sweep?.detail ?? sweepDefaults.detail;
+    detail.onchange();
     wipers.replaceChildren();
     for (const {ref} of parts.filter(({kind}) => kind === 'Potentiometer')) {
       const value = setup.wipers[ref];
@@ -287,7 +306,10 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
   return {
     prepare(analysis) {
       if (!setup) open({version: 1});
-      byId('setup-transient').hidden = byId('setup-transient').disabled = analysis !== 'setup-tran';
+      const sweep = analysis === 'setup-sweep';
+      byId('setup-transient').hidden = byId('setup-transient').disabled = !sweep && analysis !== 'setup-tran';
+      byId('sine-peak-row').hidden = byId('sine-peak').disabled = sweep;
+      byId('setup-sweep').hidden = byId('setup-sweep').disabled = !sweep;
     },
     reset() {
       ++setupRequest;

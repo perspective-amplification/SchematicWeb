@@ -99,7 +99,11 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #setup-bindings fieldset { min-inline-size: 0; border: var(--pa-border); }
 #setup-wipers { display: grid; gap: var(--pa-2); }
 .setup-actions { display: flex; gap: var(--pa-2); flex-wrap: wrap; align-items: end; }
-#setup-transient label { margin-block: var(--pa-2); }
+#sine-peak-row[hidden] { display: none; }
+#setup-transient label, #setup-sweep label { margin-block: var(--pa-2); }
+#setup-sweep .sweep-detail-toggle { display: flex; align-items: center; gap: var(--pa-2); }
+#setup-sweep .sweep-detail-toggle input { width: auto; }
+#spice-results .sweep-point { cursor: pointer; }
 #spice-results svg { display: block; width: 100%; }
 #spice-results th { text-align: start; }
 #spice-results td { padding-inline-start: var(--pa-3); font-family: var(--pa-font-mono); }

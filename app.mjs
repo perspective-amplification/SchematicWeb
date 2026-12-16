@@ -8,6 +8,8 @@ import { addConnection, blankDocument, changeGrid, changeSymbolLayout, connectio
 import { drawing, exportSvg, svg, symbolThumbnail } from './drawing.mjs';
 import { defaultAppearance } from './hand-drawn.mjs';
 import { transientReferenceKey } from './spice-transient.mjs';
+import { sweepLevels } from './spice-sweep.mjs';
+import { showSweepResults } from './spice-sweep-results.mjs';
 import { showTransientResult } from './spice-waveform.mjs';
 import { setupSpiceEditor } from './spice-setup-editor.mjs';
 import { setupSymbolWorkflow } from './symbol-workflow.mjs';
@@ -740,6 +742,7 @@ spiceAnalysis.onchange = () => {
   byId('spice-source-label').textContent = bias ? 'Supply port' : 'Source port';
   if (setup) spiceSetupEditor.prepare(spiceAnalysis.value);
   else setSpicePort(byId('spice-source'), bias ? /^(vcc|vdd|supply|9v)$/i : /^(in|input)$/i);
+  byId('spice-save-deck').hidden = byId('spice-save-deck').disabled = spiceAnalysis.value === 'setup-sweep';
   byId('spice-error').textContent = '';
 };
 const spiceTransistor = byId('spice-transistor');
@@ -776,6 +779,13 @@ byId('spice-form').onsubmit = (event) => {
     let netlist;
     if (analysis.startsWith('setup-')) {
       const {setup, modelTexts} = spiceSetupEditor.current();
+      if (analysis === 'setup-sweep') {
+        const levels = sweepLevels(setup.sweep);
+        const decks = levels.map((peak) =>
+          exportMappedSpice(doc, {...setup, transient: {...setup.transient, peak}}, modelTexts, 'tran'));
+        runSpice(decks, 'setup-tran', levels);
+        return;
+      }
       netlist = exportMappedSpice(doc, setup, modelTexts, analysis.slice(6));
     } else if (analysis === 'dc') {
       const pins = Object.fromEntries(npnRoles.map((role) => [
@@ -787,7 +797,7 @@ byId('spice-form').onsubmit = (event) => {
       netlist = exportSpice(doc, source, Number(byId('spice-probe').value));
     }
     if (event.submitter?.value === 'run') {
-      runSpice(netlist, analysis);
+      runSpice([netlist], analysis);
       return;
     }
     const name = sourceName.replace(/(?:\.schematic)?$/i, '.cir');
@@ -811,7 +821,7 @@ function stopSpice(status = '') {
   byId('spice-status').textContent = status;
 }
 
-function runSpice(netlist, mode) {
+function runSpice(decks, mode, levels = []) {
   if (spiceWorker) return;
   byId('spice-error').textContent = '';
   byId('spice-results').replaceChildren();
@@ -820,27 +830,49 @@ function runSpice(netlist, mode) {
   spiceWorker = worker;
   byId('run-spice').disabled = true;
   byId('stop-spice').hidden = false;
-  byId('spice-status').textContent = 'Running ngspice…';
-  spiceTimeout = setTimeout(() => stopSpice('ngspice timed out.'), 60000);
+  const waveforms = [];
+  const stem = sourceName.replace(/\.schematic$/i, '');
+  let index = 0;
+  function next() {
+    clearTimeout(spiceTimeout);
+    byId('spice-status').textContent = levels.length ?
+      'Running point ' + (index + 1) + ' of ' + decks.length + ' · ' + levels[index] + ' V peak' : 'Running ngspice…';
+    spiceTimeout = setTimeout(() => stopSpice('ngspice timed out.'), 60000);
+    worker.postMessage({netlist: decks[index], mode});
+  }
   worker.onerror = () => {
     if (worker === spiceWorker) stopSpice('The ngspice worker could not start.');
   };
   worker.onmessage = ({data}) => {
     if (worker !== spiceWorker) return;
-    stopSpice(data.error || 'Simulation complete.');
+    if (!data.error && levels.length) {
+      waveforms.push(data.waveform);
+      index++;
+      if (index < decks.length) {
+        next();
+        return;
+      }
+    }
+    const pointError = data.error && levels.length ? 'Point at ' + levels[index] + ' V peak: ' + data.error : data.error;
+    stopSpice(pointError || (levels.length ? 'Sweep complete · ' + decks.length + ' points.' : 'Simulation complete.'));
     const diagnostics = byId('spice-diagnostics');
     diagnostics.querySelector('pre').textContent = data.log.join('\n');
     diagnostics.hidden = !data.log.length;
     if (data.error) return;
-    if (data.mode === 'setup-tran') {
-      const key = transientReferenceKey(netlist);
+    if (levels.length) {
+      showSweepResults(byId('spice-results'), waveforms, {
+        saveCsv: (csv) => download(csv, 'text/csv', stem + '-amplitude-sweep.csv'),
+        saveDeck: (point) => download(decks[point], 'text/plain', stem + '-' + levels[point] + 'V.cir'),
+      });
+    } else if (data.mode === 'setup-tran') {
+      const key = transientReferenceKey(decks[0]);
       const reference = spiceTransientReference?.key === key ? spiceTransientReference.gain : null;
       showTransientResult(byId('spice-results'), data.waveform, reference, (gain) => {
         spiceTransientReference = {key, gain};
       });
     } else showSpiceResult(data);
   };
-  worker.postMessage({netlist, mode});
+  next();
 }
 byId('stop-spice').onclick = () => stopSpice('Simulation cancelled.');
 spiceDialog.addEventListener('close', () => stopSpice());
