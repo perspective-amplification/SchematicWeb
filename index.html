@@ -187,13 +187,20 @@
       <select id="drawing-style"><option value="standard">Standard</option><option value="hand-drawn">Hand-drawn</option></select>
       <label for="standard-font">Standard font</label>
       <select id="standard-font">
-        <option>Segoe UI</option>
-        <option>Arial</option>
-        <option>Helvetica</option>
-        <option>Verdana</option>
-        <option>Georgia</option>
-        <option>Courier New</option>
-        <option value="">Custom…</option>
+        <optgroup label="Browser defaults">
+          <option value="sans-serif">Sans-serif</option>
+          <option value="serif">Serif</option>
+          <option value="monospace">Monospace</option>
+        </optgroup>
+        <optgroup label="System fonts (if installed)">
+          <option value="Segoe UI">Segoe UI</option>
+          <option value="Arial">Arial</option>
+          <option value="Helvetica">Helvetica</option>
+          <option value="Verdana">Verdana</option>
+          <option value="Georgia">Georgia</option>
+          <option value="Courier New">Courier New</option>
+        </optgroup>
+        <option value="">Custom system font…</option>
       </select>
       <div id="standard-custom-font-row" hidden>
         <label for="standard-custom-font">Custom standard font family</label>
@@ -201,14 +208,21 @@
       </div>
       <label for="hand-drawn-font">Hand-drawn font</label>
       <select id="hand-drawn-font">
-        <option>Segoe UI</option>
-        <option>Comic Sans MS</option>
-        <option>Patrick Hand</option>
-        <option>Segoe Print</option>
-        <option>Bradley Hand</option>
-        <option>Chalkboard SE</option>
-        <option>Marker Felt</option>
-        <option value="">Custom…</option>
+        <optgroup label="Bundled with SchematicWeb">
+          <option value="Patrick Hand">Patrick Hand</option>
+        </optgroup>
+        <optgroup label="Browser defaults">
+          <option value="cursive">Cursive (varies by browser)</option>
+        </optgroup>
+        <optgroup label="System fonts (if installed)">
+          <option value="Segoe UI">Segoe UI</option>
+          <option value="Comic Sans MS">Comic Sans MS</option>
+          <option value="Segoe Print">Segoe Print</option>
+          <option value="Bradley Hand">Bradley Hand</option>
+          <option value="Chalkboard SE">Chalkboard SE</option>
+          <option value="Marker Felt">Marker Felt</option>
+        </optgroup>
+        <option value="">Custom system font…</option>
       </select>
       <div id="hand-drawn-custom-font-row" hidden>
         <label for="hand-drawn-custom-font">Custom hand-drawn font family</label>
