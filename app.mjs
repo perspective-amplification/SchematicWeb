@@ -65,6 +65,11 @@ try {
   // Appearance preferences are optional.
 }
 
+// Load the bundled drawing font before canvas measurement or SVG export.
+await document.fonts.load('12px "Patrick Hand"').catch(() => {
+  // The renderer's fallback also covers an unavailable local font asset.
+});
+
 const textTarget = (target) => target?.closest?.('input, textarea, select, [contenteditable]');
 const modalOpen = () => Boolean(document.querySelector('dialog[open]'));
 const pickedParts = () => doc?.components.filter(({id}) => selection.components.includes(id)) ?? [];

@@ -15,6 +15,7 @@ The shared stylesheet was copied unchanged from the Perspective standards workin
 
 | Font | Source | Licence notice |
 | --- | --- | --- |
+| Patrick Hand | [Google Fonts upstream](https://github.com/google/fonts/tree/main/ofl/patrickhand), Regular TrueType | [SIL OFL 1.1](../fonts/patrick-hand-OFL.txt) |
 | Inter | Fontsource Variable Inter 5.3.1, copied from ToneStack 2 | [SIL OFL 1.1](../fonts/inter-OFL.txt) |
 | JetBrains Mono | Fontsource Variable JetBrains Mono 5.3.1, copied from ToneStack 2 | [SIL OFL 1.1](../fonts/jetbrains-mono-OFL.txt) |
 

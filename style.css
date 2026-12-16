@@ -12,6 +12,12 @@
   font-weight: 400 700;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Patrick Hand';
+  src: url('./fonts/patrick-hand-regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
 :root { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 :root[data-theme="auto"] { color-scheme: light dark; }
