@@ -28,8 +28,9 @@ self.onmessage = async ({data: {netlist, mode}}) => {
       throw new Error('ngspice could not read the collector current.');
     }
     const plots = JSON.parse(engine.UTF8ToString(engine._ngw_plots()));
-    const plot = plots.find(({name}) => name.startsWith(mode.endsWith('dc') ? 'op' : 'ac'));
-    if (!plot) throw new Error('ngspice returned no ' + (mode.endsWith('dc') ? 'operating point.' : 'AC sweep.'));
+    const kind = mode.endsWith('dc') ? 'op' : mode === 'setup-tran' ? 'tran' : 'ac';
+    const plot = plots.find(({name}) => name.startsWith(kind));
+    if (!plot) throw new Error('ngspice did not return results for this analysis.');
 
     function vector(name) {
       const entry = plot.vecs.find((vec) => [name, 'v(' + name + ')'].includes(vec.name.toLowerCase()));
@@ -59,6 +60,14 @@ self.onmessage = async ({data: {netlist, mode}}) => {
         throw new Error('ngspice returned a non-finite operating point.');
       }
       self.postMessage({mode, probes, supplyCurrent, log});
+    } else if (mode === 'setup-tran') {
+      const probes = /^\.print tran v\((n\d+)\) v\((n\d+)\)$/m.exec(netlist);
+      const sine = /^\* sine (\S+) (\S+)$/m.exec(netlist);
+      if (!probes || !sine) throw new Error('Missing sine or waveform settings.');
+      const { analyseTransient } = await import('./spice-transient.mjs');
+      const waveform = analyseTransient(vector('time'), vector(probes[1]), vector(probes[2]),
+        Number(sine[1]), Number(sine[2]));
+      self.postMessage({mode, waveform, log});
     } else {
       const probe = /^\.print ac vm\((n\d+)\)$/m.exec(netlist)?.[1];
       const frequencies = vector('frequency');

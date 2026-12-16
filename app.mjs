@@ -7,6 +7,8 @@ import { addConnection, blankDocument, changeGrid, changeSymbolLayout, connectio
   moveComponent, moveWireSegment, placeComponent, snapPoint, terminalSites, transformSelection, wireHit } from './editing.mjs';
 import { drawing, exportSvg, svg, symbolThumbnail } from './drawing.mjs';
 import { defaultAppearance } from './hand-drawn.mjs';
+import { transientReferenceKey } from './spice-transient.mjs';
+import { showTransientResult } from './spice-waveform.mjs';
 import { setupSpiceEditor } from './spice-setup-editor.mjs';
 import { setupSymbolWorkflow } from './symbol-workflow.mjs';
 import { addNote, copyFragment, emptySelection, fragmentFormat, pasteFragment, selectionSize,
@@ -359,6 +361,7 @@ function fit() {
 
 function activate(parsed, name, restored = false) {
   spiceSetupEditor.reset();
+  spiceTransientReference = undefined;
   selection = emptySelection();
   draw(parsed.doc, selection);
   doc = parsed.doc;
@@ -735,7 +738,7 @@ spiceAnalysis.onchange = () => {
   byId('spice-setup').hidden = byId('spice-setup').disabled = !setup;
   byId('spice-source-row').hidden = byId('spice-return-note').hidden = byId('spice-source').disabled = setup;
   byId('spice-source-label').textContent = bias ? 'Supply port' : 'Source port';
-  if (setup) spiceSetupEditor.prepare();
+  if (setup) spiceSetupEditor.prepare(spiceAnalysis.value);
   else setSpicePort(byId('spice-source'), bias ? /^(vcc|vdd|supply|9v)$/i : /^(in|input)$/i);
   byId('spice-error').textContent = '';
 };
@@ -797,6 +800,7 @@ byId('spice-form').onsubmit = (event) => {
 };
 let spiceWorker;
 let spiceTimeout;
+let spiceTransientReference;
 
 function stopSpice(status = '') {
   spiceWorker?.terminate();
@@ -827,7 +831,14 @@ function runSpice(netlist, mode) {
     const diagnostics = byId('spice-diagnostics');
     diagnostics.querySelector('pre').textContent = data.log.join('\n');
     diagnostics.hidden = !data.log.length;
-    if (!data.error) showSpiceResult(data);
+    if (data.error) return;
+    if (data.mode === 'setup-tran') {
+      const key = transientReferenceKey(netlist);
+      const reference = spiceTransientReference?.key === key ? spiceTransientReference.gain : null;
+      showTransientResult(byId('spice-results'), data.waveform, reference, (gain) => {
+        spiceTransientReference = {key, gain};
+      });
+    } else showSpiceResult(data);
   };
   worker.postMessage({netlist, mode});
 }

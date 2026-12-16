@@ -185,7 +185,7 @@
     <form id="spice-form">
       <h2 id="spice-heading">SPICE export</h2>
       <p><label for="spice-analysis">Analysis</label>
-        <select id="spice-analysis"><option value="ac">AC sweep</option><option value="dc">DC operating point</option><option value="setup-dc">Setup · DC operating point</option><option value="setup-ac">Setup · AC sweep</option></select>
+        <select id="spice-analysis"><option value="ac">AC sweep</option><option value="dc">DC operating point</option><option value="setup-dc">Setup · DC operating point</option><option value="setup-ac">Setup · AC sweep</option><option value="setup-tran">Setup · Sine transient</option></select>
       </p>
       <p id="spice-source-row"><label id="spice-source-label" for="spice-source">Source port</label> <select id="spice-source" required></select></p>
       <fieldset id="spice-ac">
@@ -211,6 +211,14 @@
         <details open>
           <summary>Sources and load</summary>
           <div id="setup-sources"></div>
+          <fieldset id="setup-transient" hidden disabled>
+            <legend>Sine transient</legend>
+            <label>Peak amplitude (V) <input id="sine-peak" type="number" step="any" required></label>
+            <label>Frequency (Hz) <input id="sine-frequency" type="number" step="any" required></label>
+            <label>DC offset (V) <input id="sine-offset" type="number" step="any" required></label>
+            <label>Duration (ms) <input id="sine-duration" type="number" step="any" required></label>
+            <label>Maximum time step (µs) <input id="sine-step" type="number" step="any" required></label>
+          </fieldset>
         </details>
         <details>
           <summary>Potentiometers</summary>

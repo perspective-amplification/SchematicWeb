@@ -11,6 +11,11 @@ const sourceFields = [
   ['output', 'Output', 'ohms', 'Load impedance (Ω)'],
 ];
 
+const transientFields = [
+  ['peak', 1, 0.01], ['frequency', 1, 1000], ['offset', 1, 0],
+  ['duration', 1000, 0.25], ['step', 1000000, 0.000005],
+];
+
 const anchorValue = (anchor) => Array.isArray(anchor) && anchor.length === 2 ? JSON.stringify(anchor) : '';
 const readAnchor = (select) => select.value ? JSON.parse(select.value) : null;
 
@@ -99,6 +104,12 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
       throw new Error('Give every probe a unique name using letters, digits or underscores and choose its terminal.');
     }
     setup.probes = Object.fromEntries(probeEntries);
+    if (setup.transient || !byId('setup-transient').disabled) {
+      setup.transient = Object.fromEntries(transientFields.map(([key, scale]) => {
+        const value = byId('sine-' + key).valueAsNumber;
+        return [key, Number.isFinite(value) ? value / scale : null];
+      }));
+    }
   }
 
   function readBindings() {
@@ -191,6 +202,10 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
       sources.append(row);
     }
 
+    for (const [key, scale, initial] of transientFields) {
+      const value = setup.transient ? setup.transient[key] : initial;
+      byId('sine-' + key).value = Number.isFinite(value) ? value * scale : '';
+    }
     wipers.replaceChildren();
     for (const {ref} of parts.filter(({kind}) => kind === 'Potentiometer')) {
       const value = setup.wipers[ref];
@@ -270,7 +285,10 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
   });
 
   return {
-    prepare() { if (!setup) open({version: 1}); },
+    prepare(analysis) {
+      if (!setup) open({version: 1});
+      byId('setup-transient').hidden = byId('setup-transient').disabled = analysis !== 'setup-tran';
+    },
     reset() {
       ++setupRequest;
       ++modelRequest;

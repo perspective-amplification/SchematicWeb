@@ -51,3 +51,17 @@ test('VPA setup rejects absent models, wrong pin order and imported directives',
   assert.throws(() => exportMappedSpice(drawing, duplicate, models, 'dc'), /exactly once/);
   assert.throws(() => exportMappedSpice(drawing, setup, [...models, '.include other.lib'], 'ac'), /Unsupported model line/);
 });
+
+test('VPA sine transient exports both probes and keeps enough steady-state cycles', () => {
+  const sine = structuredClone(setup);
+  sine.transient = { peak: 0.25, offset: 0, frequency: 1000, duration: 0.25, step: 5e-6 };
+  const deck = exportMappedSpice(drawing, sine, models, 'tran');
+  assert.match(deck, /^Vinput stimulus 0 DC 0 SIN\(0 0\.25 1000\)$/m);
+  assert.match(deck, /^\.tran 0\.000005 0\.25 0\.244 0\.000005$/m);
+  assert.match(deck, /^\.print tran v\(n17\) v\(n11\)$/m);
+  sine.transient.step = 0.0001;
+  assert.throws(() => exportMappedSpice(drawing, sine, models, 'tran'), /one twentieth/);
+  sine.transient.step = 5e-6;
+  sine.transient.duration = 0.001;
+  assert.throws(() => exportMappedSpice(drawing, sine, models, 'tran'), /six sine periods/);
+});

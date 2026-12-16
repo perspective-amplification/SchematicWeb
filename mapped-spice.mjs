@@ -93,8 +93,21 @@ export function readModels(texts) {
   return models;
 }
 
+function transientOptions(value) {
+  const peak = positive(value?.peak, 'sine peak amplitude');
+  const frequency = positive(value?.frequency, 'sine frequency');
+  const duration = positive(value?.duration, 'transient duration');
+  const step = positive(value?.step, 'maximum time step');
+  const offset = value?.offset;
+  if (!Number.isFinite(offset)) throw new Error('Enter a finite sine DC offset.');
+  if (duration * frequency < 6) throw new Error('Run for at least six sine periods.');
+  if (step * frequency > 0.05) throw new Error('Set the maximum time step to at most one twentieth of the sine period.');
+  if (duration / step > 200000) throw new Error('Shorten the run or increase the maximum time step to stay within 200,000 steps.');
+  return {peak, frequency, duration, step, offset};
+}
+
 export function exportMappedSpice(doc, setup, texts, analysis) {
-  if (setup?.version !== 1 || !['dc', 'ac'].includes(analysis)) throw new Error('Unsupported simulation setup.');
+  if (setup?.version !== 1 || !['dc', 'ac', 'tran'].includes(analysis)) throw new Error('Unsupported simulation setup.');
   const symbols = new Map(doc.symbols.map((symbol) => [symbol.id, symbol]));
   const refs = new Map(doc.components.map((part) => [property(part, 'reference').value, part]));
   function key(ref, pin) {
@@ -114,9 +127,11 @@ export function exportMappedSpice(doc, setup, texts, analysis) {
   const supply = at(setup.supply?.at), bias = at(setup.bias?.at);
   const input = at(setup.input?.at), output = at(setup.output?.at);
   if (new Set(['0', supply, bias, input, output]).size !== 5) throw new Error('Setup anchors must be on distinct nets.');
+  const sine = analysis === 'tran' ? transientOptions(setup.transient) : null;
+  const stimulus = sine ? 'SIN(' + sine.offset + ' ' + sine.peak + ' ' + sine.frequency + ')' : 'AC 1';
   const lines = ['SchematicWeb mapped circuit', 'Vsupply ' + supply + ' 0 DC ' + positive(setup.supply.volts, 'supply'),
     'Vbias ' + bias + ' 0 DC ' + positive(setup.bias.volts, 'reference voltage'),
-    'Vinput stimulus 0 DC 0 AC 1', 'Rsource stimulus ' + input + ' ' + positive(setup.input.ohms, 'source impedance'),
+    'Vinput stimulus 0 DC ' + (sine?.offset ?? 0) + ' ' + stimulus, 'Rsource stimulus ' + input + ' ' + positive(setup.input.ohms, 'source impedance'),
     'Rload ' + output + ' 0 ' + positive(setup.output.ohms, 'load impedance')];
   const models = readModels(texts);
   for (const [ref, part] of refs) {
@@ -166,6 +181,11 @@ export function exportMappedSpice(doc, setup, texts, analysis) {
       lines.push('* probe ' + label + ' ' + at(anchor));
     }
     lines.push('.op');
+  } else if (sine) {
+    const start = Math.max(0, sine.duration - 6 / sine.frequency);
+    lines.push('* sine ' + sine.frequency + ' ' + sine.peak,
+      '.tran ' + [sine.step, sine.duration, start, sine.step].join(' '),
+      '.print tran v(' + input + ') v(' + output + ')');
   } else {
     lines.push('.ac dec 200 10 1meg', '.print ac vm(' + output + ')');
   }

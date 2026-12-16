@@ -28,3 +28,23 @@ The [hand-written reference deck](../../tests/fixtures/vpa-core-reference.cir) e
 | Gain at 10 kHz | −29.6692 dB |
 
 Chrome and Firefox matched the desktop sweep at all 1,001 frequency points and showed the same OUT bias and 9 V rail current. Q9 has only about 12 mV drain-to-source headroom in this operating point. These tests establish that the decks agree under this setup.
+
+## Sine transient and clipping
+
+With the same rails, impedances, model bindings and midpoint wipers, use **Setup · Sine transient** at 1 kHz, zero DC offset and 250 ms duration. Use 10 mV peak for the small-signal reference. Measure the final five periods after interpolation to 256 samples per period. Gains are relative to the generator before the 10 kΩ source resistor.
+
+| Generator amplitude | Observation in desktop ngspice |
+| --- | --- |
+| 10 mV peak | −30.00 dB fundamental gain |
+| 2.45 V peak | OUT reaches 2.22 V on the lower swing |
+| 2.50 V peak | Lower swing approaches 1.58 V as asymmetric clipping sets in |
+| 49.25 to 49.50 V peak | Brackets 1 dB attenuation below small-signal gain |
+
+The gain increases through the first clipping region. The formal crossing on the high-drive branch is an extrapolation of the circuit models to an extreme source level. The clipping observation near 2.5 V peak is the relevant one for this setup.
+
+| Maximum step | Desktop interpolated 1 dB crossing | Chrome and Firefox |
+| --- | ---: | ---: |
+| 5 µs | 49.368 V peak | 49.367 V peak |
+| 2.5 µs | 49.357 V peak | 49.390 V peak |
+
+The browsers agreed with desktop to within 12 mV peak sample error at 2.50 V drive with a 5 µs maximum step and within 3.3 mV at 2.5 µs. Near the formal crossing, the gain still bracketed 1 dB in both engines, but the output traces differed by as much as 2.34 V at individual samples and 0.134 V RMS. The exact overdriven waveform is sensitive to simulator and timestep differences.
