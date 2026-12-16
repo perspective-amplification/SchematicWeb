@@ -1,0 +1,36 @@
+VPA Core independent reference
+Vrail vcc 0 DC 9
+Vref bias 0 DC 4.5
+Vsignal stimulus 0 DC 0 AC 1
+Rsource stimulus input 10k
+Rload out 0 100k
+J1 j1d j1g pair MMBFJ201
+J2 j2d j2g pair MMBFJ201
+J9 j9d j9g j9s MMBFJ201
+Q3 j1d j1d vcc SS8550
+Q4 j2d j2d vcc SS8550
+Q5 mirror j2d vcc SS8550
+Q6 diff j1d vcc SS8550
+Q7 mirror mirror 0 SS8050
+Q8 sink mirror 0 SS8050
+R1 tail 0 300
+Rvr1 pair tail 2500
+R2 diff bias 4700
+R3 sink bias 4700
+R4 diff inv 220k
+R5 sink inv 220k
+R6 inv out 220k
+R7 j2g 0 220k
+R8 j1g 0 220k
+R9 vcc j9g 470k
+R10 j9g 0 270k
+R11 vcc j9d 47k
+R12 j9s 0 51k
+C1 j9d j1g 47n
+C2 j9s j2g 47n
+C3 input j9g 100n
+Rvr2 j1g j2g 25k
+XU1 bias inv vcc 0 out TL072
+.include vpa-models.lib
+.op
+.end

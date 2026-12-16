@@ -28,8 +28,8 @@ self.onmessage = async ({data: {netlist, mode}}) => {
       throw new Error('ngspice could not read the collector current.');
     }
     const plots = JSON.parse(engine.UTF8ToString(engine._ngw_plots()));
-    const plot = plots.find(({name}) => name.startsWith(mode === 'dc' ? 'op' : 'ac'));
-    if (!plot) throw new Error('ngspice returned no ' + (mode === 'dc' ? 'operating point.' : 'AC sweep.'));
+    const plot = plots.find(({name}) => name.startsWith(mode.endsWith('dc') ? 'op' : 'ac'));
+    if (!plot) throw new Error('ngspice returned no ' + (mode.endsWith('dc') ? 'operating point.' : 'AC sweep.'));
 
     function vector(name) {
       const entry = plot.vecs.find((vec) => [name, 'v(' + name + ')'].includes(vec.name.toLowerCase()));
@@ -50,6 +50,15 @@ self.onmessage = async ({data: {netlist, mode}}) => {
       };
       if (!Object.values(values).every(Number.isFinite)) throw new Error('ngspice returned a non-finite operating point.');
       self.postMessage({mode, values, log});
+    } else if (mode === 'setup-dc') {
+      const probes = Array.from(netlist.matchAll(/^\* probe (\w+) (\w+)$/gm), ([, label, node]) => ({
+        label, voltage: node === '0' ? 0 : vector(node)[0],
+      }));
+      const supplyCurrent = -vector('vsupply#branch')[0];
+      if (![supplyCurrent, ...probes.map(({voltage}) => voltage)].every(Number.isFinite)) {
+        throw new Error('ngspice returned a non-finite operating point.');
+      }
+      self.postMessage({mode, probes, supplyCurrent, log});
     } else {
       const probe = /^\.print ac vm\((n\d+)\)$/m.exec(netlist)?.[1];
       const frequencies = vector('frequency');

@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "return": [
+    "Q7",
+    "emitter"
+  ],
+  "supply": {
+    "at": [
+      "PWR1",
+      "connection"
+    ],
+    "volts": 9
+  },
+  "bias": {
+    "at": [
+      "PWR2",
+      "connection"
+    ],
+    "volts": 4.5
+  },
+  "input": {
+    "at": [
+      "PORT2",
+      "connection"
+    ],
+    "ohms": 10000
+  },
+  "output": {
+    "at": [
+      "PORT1",
+      "connection"
+    ],
+    "ohms": 100000
+  },
+  "wipers": {
+    "VR1": 0.5,
+    "VR2": 0.5
+  },
+  "bindings": {
+    "Q1": {
+      "model": "MMBFJ201",
+      "pins": [
+        "drain",
+        "gate",
+        "source"
+      ]
+    },
+    "Q2": {
+      "model": "MMBFJ201",
+      "pins": [
+        "drain",
+        "gate",
+        "source"
+      ]
+    },
+    "Q9": {
+      "model": "MMBFJ201",
+      "pins": [
+        "drain",
+        "gate",
+        "source"
+      ]
+    },
+    "Q3": {
+      "model": "SS8550",
+      "pins": [
+        "collector",
+        "base",
+        "emitter"
+      ]
+    },
+    "Q4": {
+      "model": "SS8550",
+      "pins": [
+        "collector",
+        "base",
+        "emitter"
+      ]
+    },
+    "Q5": {
+      "model": "SS8550",
+      "pins": [
+        "collector",
+        "base",
+        "emitter"
+      ]
+    },
+    "Q6": {
+      "model": "SS8550",
+      "pins": [
+        "collector",
+        "base",
+        "emitter"
+      ]
+    },
+    "Q7": {
+      "model": "SS8050",
+      "pins": [
+        "collector",
+        "base",
+        "emitter"
+      ]
+    },
+    "Q8": {
+      "model": "SS8050",
+      "pins": [
+        "collector",
+        "base",
+        "emitter"
+      ]
+    },
+    "U1": {
+      "model": "TL072",
+      "pins": [
+        "in+",
+        "in-",
+        [
+          "PWR1",
+          "connection"
+        ],
+        [
+          "Q7",
+          "emitter"
+        ],
+        "out"
+      ]
+    }
+  },
+  "probes": {
+    "Vcc": [
+      "PWR1",
+      "connection"
+    ],
+    "Vref": [
+      "PWR2",
+      "connection"
+    ],
+    "Q1_drain": [
+      "Q1",
+      "drain"
+    ],
+    "Q2_drain": [
+      "Q2",
+      "drain"
+    ],
+    "Pair_source": [
+      "Q2",
+      "source"
+    ],
+    "Q9_drain": [
+      "Q9",
+      "drain"
+    ],
+    "Q9_source": [
+      "Q9",
+      "source"
+    ],
+    "OUT": [
+      "PORT1",
+      "connection"
+    ]
+  }
+}

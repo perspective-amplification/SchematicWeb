@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Oliver Gardiner
 import { exportSpice, exportSpiceBias, npnRoles, spiceAnchors, spiceTransistors } from './spice.mjs';
+import { exportMappedSpice } from './mapped-spice.mjs';
 import { axis, property, readDocument } from './document.mjs';
 import { addConnection, blankDocument, changeGrid, changeSymbolLayout, connectionAt, deleteSelection, editComponent, extendRoute,
   moveComponent, moveWireSegment, placeComponent, snapPoint, terminalSites, transformSelection, wireHit } from './editing.mjs';
@@ -723,10 +724,13 @@ function setSpicePort(select, names) {
 }
 spiceAnalysis.onchange = () => {
   const bias = spiceAnalysis.value === 'dc';
+  const setup = spiceAnalysis.value.startsWith('setup-');
   byId('spice-dc').hidden = byId('spice-dc').disabled = !bias;
-  byId('spice-ac').hidden = byId('spice-ac').disabled = bias;
+  byId('spice-ac').hidden = byId('spice-ac').disabled = bias || setup;
+  byId('spice-setup').hidden = byId('spice-setup').disabled = !setup;
+  byId('spice-source-row').hidden = byId('spice-return-note').hidden = byId('spice-source').disabled = setup;
   byId('spice-source-label').textContent = bias ? 'Supply port' : 'Source port';
-  setSpicePort(byId('spice-source'), bias ? /^(vcc|vdd|supply|9v)$/i : /^(in|input)$/i);
+  if (!setup) setSpicePort(byId('spice-source'), bias ? /^(vcc|vdd|supply|9v)$/i : /^(in|input)$/i);
   byId('spice-error').textContent = '';
 };
 const spiceTransistor = byId('spice-transistor');
@@ -755,13 +759,20 @@ byId('spice').onclick = () => {
   spiceDialog.showModal();
 };
 byId('cancel-spice').onclick = () => spiceDialog.close();
-byId('spice-form').onsubmit = (event) => {
+byId('spice-form').onsubmit = async (event) => {
   event.preventDefault();
   try {
     const source = Number(byId('spice-source').value);
-    const bias = spiceAnalysis.value === 'dc';
+    const analysis = spiceAnalysis.value;
     let netlist;
-    if (bias) {
+    if (analysis.startsWith('setup-')) {
+      const drawing = doc;
+      const setupFile = byId('spice-setup-file').files[0];
+      const modelFiles = [...byId('spice-models').files];
+      const [setupText, ...models] = await Promise.all([setupFile, ...modelFiles].map((file) => file.text()));
+      if (!spiceDialog.open || drawing !== doc) return;
+      netlist = exportMappedSpice(drawing, JSON.parse(setupText.replace(/^\uFEFF/, '')), models, analysis.slice(6));
+    } else if (analysis === 'dc') {
       const pins = Object.fromEntries(npnRoles.map((role) => [
         role, parseInt(byId('spice-' + role).value, 10),
       ]));
@@ -771,7 +782,7 @@ byId('spice-form').onsubmit = (event) => {
       netlist = exportSpice(doc, source, Number(byId('spice-probe').value));
     }
     if (event.submitter?.value === 'run') {
-      runSpice(netlist, bias ? 'dc' : 'ac');
+      runSpice(netlist, analysis);
       return;
     }
     const name = sourceName.replace(/(?:\.schematic)?$/i, '.cir');
@@ -823,14 +834,17 @@ spiceDialog.addEventListener('close', () => stopSpice());
 
 function showSpiceResult(result) {
   const container = byId('spice-results');
-  if (result.mode === 'dc') {
+  if (result.mode === 'dc' || result.mode === 'setup-dc') {
     const table = document.createElement('table');
     const caption = table.createCaption();
     caption.textContent = 'DC operating point';
-    for (const role of npnRoles) {
-      addResultRow(table, role + ' voltage', result.values[role].toFixed(6) + ' V');
+    if (result.mode === 'dc') {
+      for (const role of npnRoles) addResultRow(table, role + ' voltage', result.values[role].toFixed(6) + ' V');
+      addResultRow(table, 'collector current', (result.values.current * 1000).toFixed(5) + ' mA');
+    } else {
+      for (const {label, voltage} of result.probes) addResultRow(table, label, voltage.toFixed(6) + ' V');
+      addResultRow(table, 'Supply rail current', (result.supplyCurrent * 1000).toFixed(5) + ' mA');
     }
-    addResultRow(table, 'collector current', (result.values.current * 1000).toFixed(5) + ' mA');
     container.append(table);
     return;
   }
@@ -858,7 +872,8 @@ function showSpiceResult(result) {
   plot.append(svg('text', {x: 245, y: 200, 'text-anchor': 'middle', fill: 'currentColor', 'font-size': 11}, 'Frequency (Hz)'));
   plot.append(svg('polyline', {points: gains.map((gain, i) => x(frequencies[i]) + ',' + y(gain)).join(' '),
     fill: 'none', stroke: 'currentColor', 'stroke-width': 2}));
-  container.append(summary, plot);
+  if (result.mode === 'ac') container.append(summary);
+  container.append(plot);
 }
 
 function addResultRow(table, label, value) {

@@ -8,7 +8,7 @@ const devices = new Map([['Resistor', 'R'], ['Capacitor', 'C']]);
 const npnKind = 'NPN.Compact30';
 export const npnRoles = ['collector', 'base', 'emitter'];
 const npnModel = '.model BiasNpn NPN(IS=1e-14 BF=100)';
-const terminal = (id, index = 0) => endpointKey({ component: id, terminal: index });
+export const terminal = (id, index = 0) => endpointKey({ component: id, terminal: index });
 
 export function spiceAnchors(doc) {
   return doc.components.filter((part) => ports.has(part.kind)).map((part) => {
@@ -18,7 +18,7 @@ export function spiceAnchors(doc) {
   });
 }
 
-function circuitNets(doc) {
+export function circuitNets(doc, returnKeys = []) {
   const neighbours = new Map();
   for (const { start, end } of doc.wires) {
     const a = endpointKey(start), b = endpointKey(end);
@@ -40,8 +40,7 @@ function circuitNets(doc) {
     }
   }
 
-  for (const part of ground) {
-    const key = terminal(part.id);
+  for (const key of [...returnKeys, ...ground.map(({id}) => terminal(id))]) {
     if (neighbours.has(key)) label(key, '0');
   }
   if (!nets.size) throw new Error('Connect a Ground symbol to provide the source return.');
