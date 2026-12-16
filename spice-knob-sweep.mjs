@@ -18,7 +18,7 @@ export function knobCases(doc, setup, modelTexts) {
     const variant = {...setup, wipers: {...setup.wipers, [knobs[0]]: first, [knobs[1]]: second}};
     const label = knobs[0] + ' ' + (first * 100) + '% · ' + knobs[1] + ' ' + (second * 100) + '%';
     return {
-      label, first, second, levels, waveforms: [],
+      label, knobs: [...knobs], first, second, levels, waveforms: [],
       dcDeck: exportMappedSpice(doc, variant, modelTexts, 'dc'),
       deck: (peak) => exportMappedSpice(doc, {...variant, transient: {...variant.transient, peak}}, modelTexts, 'tran'),
     };

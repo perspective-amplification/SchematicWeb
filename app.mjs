@@ -900,6 +900,7 @@ function runSpice(decks, mode, levels = []) {
 }
 
 function runKnobSweep(groups) {
+  const stem = sourceName.replace(/\.schematic$/i, '');
   const transientJob = (group, peak, coarseLast = false) => ({
     group, mode: 'setup-tran', netlist: group.deck(peak), label: group.label + ' · ' + peak + ' V peak',
     coarseLast,
@@ -917,7 +918,9 @@ function runKnobSweep(groups) {
     if (coarseLast) jobs.push(...refineBracket(group.waveforms).map((peak) => transientJob(group, peak)));
   }, () => {
     for (const group of groups) group.waveforms.sort((a, b) => a.peak - b.peak);
-    showKnobResults(byId('spice-results'), groups);
+    showKnobResults(byId('spice-results'), groups, (csv, suffix) => {
+      download(csv, 'text/csv', stem + '-' + suffix + '.csv');
+    });
   }, 'Knob sweep complete · ' + groups.length + ' settings.');
 }
 byId('stop-spice').onclick = () => stopSpice('Simulation cancelled.');

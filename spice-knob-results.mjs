@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Oliver Gardiner
 
+import { knobComparisonCsv, knobWaveformCsv } from './spice-knob-csv.mjs';
 import { knobSummary } from './spice-knob-sweep.mjs';
 import { sweepChart } from './spice-sweep-results.mjs';
 import { showTransientResult } from './spice-waveform.mjs';
@@ -13,7 +14,7 @@ function bracketLabel(bracket) {
   return bracket.lower === null ? '≤ ' + bracket.upper : bracket.lower + '–' + bracket.upper;
 }
 
-export function showKnobResults(container, groups) {
+export function showKnobResults(container, groups, saveCsv) {
   const cases = groups.map((group, index) => ({
     ...group, ...knobSummary(group.waveforms), colour: colours[index],
   }));
@@ -54,6 +55,21 @@ export function showKnobResults(container, groups) {
   const plots = document.createElement('div');
   const waveform = document.createElement('div');
   waveform.id = 'spice-knob-waveform';
+  const comparison = document.createElement('button');
+  comparison.type = 'button';
+  comparison.id = 'save-knob-comparison';
+  comparison.textContent = 'Save comparison CSV';
+  comparison.onclick = () => saveCsv(knobComparisonCsv(cases), 'knob-comparison');
+  const waveformDownload = document.createElement('button');
+  waveformDownload.type = 'button';
+  waveformDownload.id = 'save-knob-waveform';
+  waveformDownload.textContent = 'Save selected waveform CSV';
+  waveformDownload.onclick = () => {
+    const group = cases[caseIndex];
+    const point = group.points[pointIndex];
+    const suffix = [group.first * 100 + 'pct', group.second * 100 + 'pct', point.peak + 'V'].join('-');
+    saveCsv(knobWaveformCsv(group, pointIndex), 'knob-waveform-' + suffix);
+  };
 
   cases.forEach((group, index) => {
     const checkbox = document.createElement('input');
@@ -123,7 +139,7 @@ export function showKnobResults(container, groups) {
   const tableArea = document.createElement('div');
   tableArea.className = 'knob-table';
   tableArea.append(table);
-  container.append(summary, tableArea, plots, picks, waveform);
+  container.append(summary, comparison, tableArea, plots, picks, waveformDownload, waveform);
   updatePlots();
   inspect(4, 0);
 }
