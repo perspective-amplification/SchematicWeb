@@ -1,0 +1,10 @@
+NPN voltage-divider bias reference
+Vrail supply 0 DC 9
+Rtop supply base 100k
+Rbottom base 0 22k
+Rcollector supply collector 4.7k
+Remitter emitter 0 1k
+Qref collector base emitter ReferenceNpn
+.model ReferenceNpn NPN(IS=1e-14 BF=100)
+.op
+.end

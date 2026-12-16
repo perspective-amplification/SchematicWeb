@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { readDocument } from '../document.mjs';
-import { exportSpice, spiceAnchors } from '../spice.mjs';
+import { exportSpice, exportSpiceBias, spiceAnchors } from '../spice.mjs';
 
 const rc = readDocument(JSON.parse(readFileSync(new URL('../rc-low-pass.schematic', import.meta.url)))).doc;
 
@@ -28,4 +28,36 @@ test('SPICE export reports unsupported components and disconnected anchors', () 
   assert.throws(() => exportSpice(doc, 1, 5), /does not support R1/);
   doc.wires = doc.wires.filter(({id}) => id !== 4);
   assert.throws(() => exportSpice(doc, 1, 5), /Connect the probe port/);
+});
+
+
+const bias = readDocument(JSON.parse(readFileSync(new URL('./fixtures/npn-bias.schematic', import.meta.url)))).doc;
+const binding = { id: 5, pins: { collector: 1, base: 0, emitter: 2 } };
+
+test('NPN SPICE export follows the explicit model mapping after terminal reordering', () => {
+  const expected = exportSpiceBias(bias, 1, 9, binding);
+  assert.match(expected, /^Q5 n3 n2 n4 BiasNpn$/m);
+  assert.match(expected, /^\.op$/m);
+
+  const reordered = structuredClone(bias);
+  const symbol = reordered.symbols.find(({id}) => id === 'NPN.Compact30');
+  [symbol.terminals[0], symbol.terminals[2]] = [symbol.terminals[2], symbol.terminals[0]];
+  for (const wire of reordered.wires) {
+    for (const end of [wire.start, wire.end]) {
+      if (end.component === 5) end.terminal = 2 - end.terminal;
+    }
+  }
+  const remapped = { id: 5, pins: { collector: 1, base: 2, emitter: 0 } };
+  assert.equal(exportSpiceBias(readDocument(reordered).doc, 1, 9, remapped), expected);
+  assert.notEqual(exportSpiceBias(reordered, 1, 9, binding), expected);
+});
+
+test('NPN export rejects missing, duplicate and disconnected mappings', () => {
+  assert.throws(() => exportSpiceBias(bias, 1, 9), /Assign the NPN bias model/);
+  assert.throws(() => exportSpiceBias(bias, 1, 9, {
+    id: 5, pins: { collector: 1, base: 1, emitter: 2 },
+  }), /three distinct terminals/);
+  const disconnected = structuredClone(bias);
+  disconnected.wires = disconnected.wires.filter(({end}) => end.component !== 5 || end.terminal !== 0);
+  assert.throws(() => exportSpiceBias(disconnected, 1, 9, binding), /Connect all mapped terminals/);
 });

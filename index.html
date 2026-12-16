@@ -184,9 +184,23 @@
   <dialog id="spice-dialog" aria-labelledby="spice-heading">
     <form id="spice-form">
       <h2 id="spice-heading">SPICE export</h2>
-      <p>Export a 1 V AC sweep from 10 Hz to 1 MHz. The source returns to ground.</p>
-      <p><label for="spice-source">Source port</label> <select id="spice-source" required></select></p>
-      <p><label for="spice-probe">Probe port</label> <select id="spice-probe" required></select></p>
+      <p><label for="spice-analysis">Analysis</label>
+        <select id="spice-analysis"><option value="ac">AC sweep</option><option value="dc">DC operating point</option></select>
+      </p>
+      <p><label id="spice-source-label" for="spice-source">Source port</label> <select id="spice-source" required></select></p>
+      <fieldset id="spice-ac">
+        <legend>1 V AC sweep, 10 Hz to 1 MHz</legend>
+        <p><label for="spice-probe">Probe port</label> <select id="spice-probe" required></select></p>
+      </fieldset>
+      <fieldset id="spice-dc" hidden disabled>
+        <legend>NPN operating point</legend>
+        <p><label for="spice-volts">Supply voltage (V)</label> <input id="spice-volts" type="number" min="0" step="any" value="9" required></p>
+        <p><label for="spice-transistor">Transistor for BiasNpn model</label> <select id="spice-transistor" required></select></p>
+        <p><label for="spice-collector">Collector terminal</label> <select id="spice-collector" required></select></p>
+        <p><label for="spice-base">Base terminal</label> <select id="spice-base" required></select></p>
+        <p><label for="spice-emitter">Emitter terminal</label> <select id="spice-emitter" required></select></p>
+      </fieldset>
+      <p>The source returns to ground.</p>
       <p id="spice-error" role="alert"></p>
       <button type="submit">Save .cir</button>
       <button id="cancel-spice" type="button">Cancel</button>
