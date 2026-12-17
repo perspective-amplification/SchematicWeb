@@ -4,7 +4,7 @@
 import { endpointKey, property } from './document.mjs';
 import { mappedDevice, readModels } from './mapped-spice.mjs';
 import { listModelFiles, modelFileRecord, modelLibraryBackup, resolveModelFiles, restoreModelLibraryBackup,
-  writeModelFiles, readModelFolder, writeModelFolder } from './spice-model-library.mjs';
+  writeModelFiles, readModelFolder, writeModelFolder, readAutoRescan, writeAutoRescan } from './spice-model-library.mjs';
 import { AmbiguousZipModelError, downloadModelFile, isModelZip, MissingZipModelError, modelFileFromZip } from './spice-model-download.mjs';
 import { sweepDefaults } from './spice-sweep.mjs';
 
@@ -73,6 +73,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const rescanFolder = byId('rescan-model-folder');
   const forgetFolder = byId('forget-model-folder');
   const folderStatus = byId('model-folder-status');
+  const autoRescan = byId('auto-rescan-model-folder');
   let folderHandle;
   let folderLoading = false;
   rememberedFolder.hidden = typeof window.showDirectoryPicker !== 'function';
@@ -288,7 +289,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     byId('setup-add-probe').onclick = () => addProbe(terminals).focus();
   }
 
-  function open(value) {
+  function open(value, hosted = false) {
     if (value?.version !== 1) throw new Error('Expected a version 1 simulation setup.');
     if (value.modelPins !== undefined && (!value.modelPins || Array.isArray(value.modelPins) ||
         typeof value.modelPins !== 'object' || Object.entries(value.modelPins).some(([key, id]) =>
@@ -301,7 +302,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     setup = {...value, wipers: value.wipers ?? {}, bindings: value.bindings ?? {}, probes: value.probes ?? {}};
     render();
     resolveLibrary();
-    void refreshLibrary();
+    const libraryReady = refreshLibrary();
+    if (hosted) void rescanHostedSetup(setup, libraryReady);
   }
 
   root.addEventListener('input', () => onChange());
@@ -513,6 +515,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   function updateFolderControls() {
     rememberFolder.disabled = rescanFolder.disabled = forgetFolder.disabled =
       pendingImport || pendingLibrary || folderLoading;
+    autoRescan.disabled = rememberFolder.disabled || !folderHandle;
     rescanFolder.hidden = forgetFolder.hidden = !folderHandle;
     rememberFolder.textContent = folderHandle ? 'Change remembered folder' : 'Remember model folder';
   }
@@ -526,7 +529,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     folderLoading = true;
     updateFolderControls();
     try {
-      folderHandle = await readModelFolder();
+      const [handle, enabled] = await Promise.all([readModelFolder(), readAutoRescan()]);
+      folderHandle = handle;
+      autoRescan.checked = enabled === true;
       if (folderHandle) showFolderStatus('Remembered folder: ' + folderHandle.name);
     } catch {
       showFolderStatus('Could not load a remembered folder. Use Choose model folder.');
@@ -536,7 +541,47 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     }
   }
 
-  if (!rememberedFolder.hidden) void loadModelFolder();
+  const folderReady = rememberedFolder.hidden ? null : loadModelFolder();
+
+  autoRescan.onchange = async () => {
+    const enabled = autoRescan.checked;
+    folderLoading = true;
+    updateFolderControls();
+    try {
+      await writeAutoRescan(enabled);
+    } catch {
+      autoRescan.checked = !enabled;
+      showFolderStatus('Could not save automatic folder checking.');
+    } finally {
+      folderLoading = false;
+      updateFolderControls();
+    }
+  };
+
+  async function rescanHostedSetup(targetSetup, libraryReady) {
+    if (!folderReady) return;
+    await Promise.all([folderReady, libraryReady]);
+    if (setup !== targetSetup || !folderHandle || !autoRescan.checked || pendingLibrary || folderLoading) return;
+    const keys = new Set(Object.values(setup.bindings).map(({model}) => model.toLowerCase())
+      .filter((key) => Object.hasOwn(setup.modelPins ?? {}, key) && !models.has(key)));
+    if (!keys.size) return;
+    await withPinnedImport(async (remember, isCurrent) => {
+      const handle = folderHandle;
+      let permission;
+      try {
+        permission = await handle.queryPermission({mode: 'read'});
+      } catch {
+        // The picker remains available if the browser cannot inspect saved access.
+      }
+      if (!isCurrent()) return;
+      if (permission !== 'granted') {
+        showFolderStatus('Automatic folder check needs access. Use Rescan model folder or Choose model folder.');
+        return;
+      }
+      showFolderStatus('Remembered folder: ' + handle.name);
+      await scanModelFolder(handle, remember, isCurrent, keys);
+    });
+  }
 
   rememberFolder.onclick = () => void withPinnedImport(async (remember, isCurrent) => {
     let handle;
@@ -589,7 +634,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     }
   };
 
-  async function scanModelFolder(handle, remember, isCurrent) {
+  async function scanModelFolder(handle, remember, isCurrent, keys) {
     const files = [];
     const skipped = [];
     batchStatus.hidden = false;
@@ -618,7 +663,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     } else if (!files.length) {
       skipped.push('No files found in the remembered folder.');
     }
-    await attachLocalBatch(files, remember, isCurrent, skipped);
+    await attachLocalBatch(files, remember, isCurrent, skipped, keys);
   }
 
   function setModelDropTarget(target) {
@@ -735,8 +780,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     await attachLocalBatch(files, remember, isCurrent, skipped);
   }
 
-  async function attachLocalBatch(files, remember, isCurrent, skipped = []) {
-    const pins = Object.entries(setup.modelPins ?? {});
+  async function attachLocalBatch(files, remember, isCurrent, skipped = [], keys) {
+    const pins = Object.entries(setup.modelPins ?? {}).filter(([key]) => !keys || keys.has(key));
     const archives = new Set(pins.map(([key, pin]) => pinnedDownload(key, pin))
       .filter((source) => source?.archive === true).map(({filename}) => filename));
     const matched = new Set();
@@ -791,8 +836,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
               }
             }
           }
-          if (!found && !reported) skipped.push(path + ': no matching pinned model was found in the ZIP.');
-        } else if (!await inspect(file, path)) {
+          if (!keys && !found && !reported) skipped.push(path + ': no matching pinned model was found in the ZIP.');
+        } else if (!await inspect(file, path) && !keys) {
           skipped.push(path + ': no matching pinned model.');
         }
       } catch (error) {
@@ -1049,7 +1094,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   });
 
   return {
-    loadHosted(value) { open(value); },
+    loadHosted(value) { open(value, true); },
     modelReadiness() {
       readBindings();
       const unresolved = [...new Set(Object.values(setup.bindings).map(({model}) => model)

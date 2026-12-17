@@ -44,6 +44,12 @@ export const readModelFolder = () =>
 export const writeModelFolder = (handle) => transaction('readwrite', (store) => handle
   ? store.put(handle, 'model-folder') : store.delete('model-folder'), 'preferences');
 
+export const readAutoRescan = () =>
+  transaction('readonly', (store) => store.get('auto-rescan'), 'preferences');
+
+export const writeAutoRescan = (enabled) =>
+  transaction('readwrite', (store) => store.put(enabled, 'auto-rescan'), 'preferences');
+
 const backupFormat = 'schematicweb-spice-model-library';
 
 export function modelLibraryBackup(files) {
