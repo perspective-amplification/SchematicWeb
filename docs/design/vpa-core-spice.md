@@ -2,6 +2,12 @@
 
 Open the [VPA Core drawing](../../examples/VPACore.schematic). Under **SPICE export**, choose **Setup · DC operating point**, use **Open setup** to load the [VPA setup JSON](../../examples/vpa-core.spice.json), and select the four local model files under **Import model files**. The source settings and numbered model pin mappings are editable in the dialog. **Save setup** downloads a companion file without the model files. Use **Save .cir** for desktop ngspice or **Run in browser**. Check the DC result before changing the analysis to **Setup · AC sweep**.
 
+## Runnable setup link
+
+Once deployed, the [runnable VPA Core link](https://perspective-amplification.github.io/SchematicWeb/?file=examples%2FVPACore.schematic&setup=examples%2Fvpa-core.spice.json) opens the drawing and its hosted setup together. The dialog starts in **Setup · DC operating point**. Attach the four model files below, then click **Run in browser**. Change to **Setup · AC sweep** to run the frequency response with the same files attached.
+
+**Copy setup link** shares the published drawing and setup with the currently selected analysis. Local changes can be saved as a companion file and hosted separately. A recovery draft takes precedence when opening a link.
+
 ## Model files
 
 - onsemi [MMBFJ201](https://www.onsemi.com/download/models/lib/mmbfj201.lib), [SS8550](https://www.onsemi.com/download/models/lib/ss8550.lib) and [SS8050](https://www.onsemi.com/download/models/lib/ss8050.lib). Save the three `.lib` files.

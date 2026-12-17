@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { readDocument } from '../document.mjs';
-import { exportMappedSpice } from '../mapped-spice.mjs';
+import { exportMappedSpice, validateSetupTerminals } from '../mapped-spice.mjs';
 import { clippingBracket, knobCases, refineBracket } from '../spice-knob-sweep.mjs';
 import { sweepDefaults } from '../spice-sweep.mjs';
 
@@ -91,4 +91,10 @@ test('knob sweep refines a flattening bracket and leaves a clean sweep alone', (
   const transition = [...clean, {peak: 3, output: clipped}];
   assert.deepEqual(clippingBracket(transition), {lower: 2, upper: 3});
   assert.deepEqual(refineBracket(transition), [2.25, 2.5, 2.75]);
+});
+
+test('hosted setup resolves drawing terminals before models are attached', () => {
+  assert.doesNotThrow(() => validateSetupTerminals(drawing, setup));
+  const wrongPort = {...setup, input: {...setup.input, at: ['PORT2', 'missing']}};
+  assert.throws(() => validateSetupTerminals(drawing, wrongPort), /Unknown terminal PORT2\.missing/);
 });

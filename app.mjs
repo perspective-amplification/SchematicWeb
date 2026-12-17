@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Oliver Gardiner
 import { exportSpice, exportSpiceBias, npnRoles, spiceAnchors, spiceTransistors } from './spice.mjs';
-import { exportMappedSpice } from './mapped-spice.mjs';
+import { exportMappedSpice, validateSetupTerminals } from './mapped-spice.mjs';
 import { axis, property, readDocument } from './document.mjs';
 import { addConnection, blankDocument, changeGrid, changeSymbolLayout, connectionAt, deleteSelection, editComponent, extendRoute,
   moveComponent, moveWireSegment, placeComponent, snapPoint, terminalSites, transformSelection, wireHit } from './editing.mjs';
@@ -367,6 +367,7 @@ function fit() {
 
 function activate(parsed, name, restored = false) {
   spiceSetupEditor.reset();
+  linkedSetup = undefined;
   spiceTransientReference = undefined;
   selection = emptySelection();
   draw(parsed.doc, selection);
@@ -574,7 +575,10 @@ async function openProject(read, name) {
     const parsed = readDocument(project, bundled);
     if (!confirmSwitch()) return;
     const reviewed = await symbolsWorkflow.reviewProject(parsed);
-    if (reviewed) activate(reviewed, name);
+    if (reviewed) {
+      activate(reviewed, name);
+      return true;
+    }
   } catch (error) {
     report(`Could not open ${name}. ${error.message}`, true);
   } finally {
@@ -724,8 +728,10 @@ byId('export').onclick = () => {
 };
 const spiceDialog = byId('spice-dialog');
 const spiceAnalysis = byId('spice-analysis');
+let linkedSetup;
+const setupModes = ['setup-dc', 'setup-ac', 'setup-tran', 'setup-sweep', 'setup-knobs'];
 const spiceSetupEditor = setupSpiceEditor(byId('spice-setup'), {
-  getDocument: () => doc, getSourceName: () => sourceName, download,
+  getDocument: () => doc, getSourceName: () => sourceName, download, onChange: updateLinkedSetup,
 });
 function setSpicePort(select, names) {
   const anchors = spiceAnchors(doc);
@@ -749,6 +755,7 @@ spiceAnalysis.onchange = () => {
   byId('spice-save-deck').hidden = byId('spice-save-deck').disabled =
     ['setup-sweep', 'setup-knobs'].includes(spiceAnalysis.value);
   byId('spice-error').textContent = '';
+  updateLinkedSetup();
 };
 const spiceTransistor = byId('spice-transistor');
 spiceTransistor.onchange = () => {
@@ -760,8 +767,8 @@ spiceTransistor.onchange = () => {
     terminals.forEach(({name}, index) => select.add(new Option(name, index)));
   }
 };
-byId('spice').onclick = () => {
-  spiceAnalysis.value = 'ac';
+function openSpiceDialog(analysis = 'ac') {
+  spiceAnalysis.value = analysis;
   spiceAnalysis.onchange();
   setSpicePort(byId('spice-probe'), /^(out|output)$/i);
   spiceTransistor.replaceChildren(new Option('Choose an NPN', ''));
@@ -773,8 +780,9 @@ byId('spice').onclick = () => {
   byId('spice-status').textContent = '';
   byId('spice-results').replaceChildren();
   byId('spice-diagnostics').hidden = true;
-  spiceDialog.showModal();
-};
+  if (!spiceDialog.open) spiceDialog.showModal();
+}
+byId('spice').onclick = () => openSpiceDialog(linkedSetup?.analysis);
 byId('cancel-spice').onclick = () => spiceDialog.close();
 byId('spice-form').onsubmit = (event) => {
   event.preventDefault();
@@ -834,6 +842,7 @@ function stopSpice(status = '') {
   byId('run-spice').disabled = false;
   byId('stop-spice').hidden = true;
   byId('spice-status').textContent = status;
+  updateLinkedSetup();
 }
 
 function runSpiceJobs(jobs, onPoint, onComplete, completeMessage) {
@@ -1575,31 +1584,122 @@ try {
 void symbolsWorkflow.reload().catch((error)=>report(error.message,true));
 
 
-function openLinkedProject() {
-  const source = new URL(location.href).searchParams.get('file');
-  if (source === null) return;
-  let url;
+function updateLinkedSetup() {
+  const active = Boolean(linkedSetup && setupModes.includes(spiceAnalysis.value));
+  const status = byId('hosted-setup-status');
+  const share = byId('setup-share');
+  status.hidden = share.hidden = !active;
+  if (spiceWorker) return;
+  const run = byId('run-spice');
+  run.disabled = active;
+  if (!active) return;
   try {
-    url = new URL(source);
-    if (url.protocol !== 'https:' || url.username || url.password) throw new Error();
+    const {setup, modelTexts} = spiceSetupEditor.current();
+    validateSetupTerminals(doc, setup);
+    const missing = spiceSetupEditor.missingModels();
+    if (missing.length) {
+      status.textContent = 'Attach local model files for ' + missing.join(', ') + '.';
+      return;
+    }
+    exportMappedSpice(doc, setup, modelTexts, 'dc');
+    status.textContent = 'Drawing and model bindings ready. Choose Run in browser.';
+    run.disabled = false;
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+byId('copy-setup-link').onclick = async () => {
+  const url = new URL('.', location.href);
+  url.searchParams.set('file', linkedSetup.drawing);
+  url.searchParams.set('setup', linkedSetup.setup);
+  url.searchParams.set('analysis', spiceAnalysis.value);
+  const field = byId('setup-link');
+  field.hidden = false;
+  field.value = url.href;
+  const status = byId('setup-share-status');
+  try {
+    await navigator.clipboard.writeText(field.value);
+    status.textContent = 'Published setup link copied.';
   } catch {
-    report('The file link must be an absolute HTTPS URL without credentials.', true);
+    field.select();
+    status.textContent = 'Published setup link selected for copying.';
+  }
+};
+
+function linkedSetupAsset(path, extension) {
+  const app = new URL('.', location.href);
+  const url = new URL(path, app);
+  if (url.origin !== app.origin || !['http:', 'https:'].includes(url.protocol) ||
+      url.username || url.password || !url.pathname.startsWith(app.pathname) ||
+      !url.pathname.endsWith(extension) || url.search || url.hash) {
+    throw new Error('Use a same-site ' + extension + ' file for a runnable setup link.');
+  }
+  return url;
+}
+
+async function openLinkedProject() {
+  const params = new URL(location.href).searchParams;
+  const source = params.get('file');
+  const setupPath = params.get('setup');
+  if (source === null) {
+    if (setupPath !== null) report('The setup link requires a drawing file.', true);
+    return;
+  }
+  let url, setupUrl;
+  try {
+    if (setupPath !== null) {
+      url = linkedSetupAsset(source, '.schematic');
+      setupUrl = linkedSetupAsset(setupPath, '.spice.json');
+    } else {
+      url = new URL(source);
+      if (url.protocol !== 'https:' || url.username || url.password) {
+        throw new Error('The file link must be an absolute HTTPS URL without credentials.');
+      }
+    }
+  } catch (error) {
+    report(error.message, true);
     return;
   }
 
   const basename = url.pathname.split('/').pop();
   let name = basename || 'linked.schematic';
   try { name = decodeURIComponent(name); } catch { /* Keep the encoded filename. */ }
-  void openProject(async () => {
+  const opened = await openProject(async () => {
     let response;
     try {
-      response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+      response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer',
+        redirect: setupUrl ? 'error' : 'follow' });
     } catch {
       throw new Error('The file could not be reached. The host must allow SchematicWeb to read it.');
     }
     if (!response.ok) throw new Error(`The file host returned HTTP ${response.status}.`);
     return response.text();
   }, name);
+  if (!opened || !setupUrl) return;
+
+  const drawing = doc;
+  try {
+    const response = await fetch(setupUrl, {credentials: 'omit', redirect: 'error'});
+    if (!response.ok) throw new Error('The setup host returned HTTP ' + response.status + '.');
+    const text = (await response.text()).replace(/^\uFEFF/, '');
+    if (doc !== drawing) return;
+    const analysis = params.get('analysis') ?? 'setup-dc';
+    if (!setupModes.includes(analysis)) throw new Error('Invalid linked analysis.');
+    const value = JSON.parse(text);
+    spiceSetupEditor.loadHosted(value);
+    const base = new URL('.', location.href);
+    linkedSetup = {
+      drawing: url.pathname.slice(base.pathname.length),
+      setup: setupUrl.pathname.slice(base.pathname.length),
+      analysis,
+    };
+    byId('setup-link').hidden = true;
+    byId('setup-share-status').textContent = '';
+    openSpiceDialog(analysis);
+  } catch (error) {
+    if (doc === drawing) report('Could not open linked setup. ' + error.message, true);
+  }
 }
 
 if (!recovery.open) void openLinkedContent();

@@ -107,6 +107,14 @@ function transientOptions(value) {
 }
 
 export function exportMappedSpice(doc, setup, texts, analysis) {
+  return mappedDeck(doc, setup, readModels(texts), analysis);
+}
+
+export function validateSetupTerminals(doc, setup) {
+  mappedDeck(doc, setup, null, 'dc');
+}
+
+function mappedDeck(doc, setup, models, analysis) {
   if (setup?.version !== 1 || !['dc', 'ac', 'tran'].includes(analysis)) throw new Error('Unsupported simulation setup.');
   const symbols = new Map(doc.symbols.map((symbol) => [symbol.id, symbol]));
   const refs = new Map(doc.components.map((part) => [property(part, 'reference').value, part]));
@@ -133,16 +141,17 @@ export function exportMappedSpice(doc, setup, texts, analysis) {
     'Vbias ' + bias + ' 0 DC ' + positive(setup.bias.volts, 'reference voltage'),
     'Vinput stimulus 0 DC ' + (sine?.offset ?? 0) + ' ' + stimulus, 'Rsource stimulus ' + input + ' ' + positive(setup.input.ohms, 'source impedance'),
     'Rload ' + output + ' 0 ' + positive(setup.output.ohms, 'load impedance')];
-  const models = readModels(texts);
   for (const [ref, part] of refs) {
     const family = families.get(part.kind);
     if (portKinds.has(part.kind) || part.kind === 'Ground') continue;
     if (family) {
       const binding = setup.bindings?.[ref];
       if (typeof binding?.model !== 'string') throw new Error('No model binding for ' + ref + '.');
-      const model = models.get(binding.model.toLowerCase());
-      if (!model || model.type !== family.type) throw new Error('Import the ' + family.type + ' model ' + binding.model + ' for ' + ref + '.');
-      const pinCount = family.pins?.length ?? model.ports.length;
+      const model = models?.get(binding.model.toLowerCase());
+      if (models && (!model || model.type !== family.type)) {
+        throw new Error('Import the ' + family.type + ' model ' + binding.model + ' for ' + ref + '.');
+      }
+      const pinCount = family.pins?.length ?? model?.ports.length ?? binding.pins?.length;
       if (!Array.isArray(binding.pins) || binding.pins.length !== pinCount) throw new Error('Incomplete pin map for ' + ref + '.');
       if (family.pins && binding.pins.some((pin, i) => pin !== family.pins[i])) {
         throw new Error('Expected ' + family.pins.join(', ') + ' in the model pin map for ' + ref + '.');
@@ -174,7 +183,7 @@ export function exportMappedSpice(doc, setup, texts, analysis) {
       lines.push([suffix + part.id, node(ref, '1'), node(ref, '2'), passiveValue(value)].join(' '));
     }
   }
-  for (const model of models.values()) lines.push(...model.lines);
+  if (models) for (const model of models.values()) lines.push(...model.lines);
   if (analysis === 'dc') {
     for (const [label, anchor] of Object.entries(setup.probes ?? {})) {
       if (!name.test(label)) throw new Error('Use letters, digits or underscores in probe names.');

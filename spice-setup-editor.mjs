@@ -39,7 +39,7 @@ function selectOptions(prompt, choices, value) {
   return select;
 }
 
-export function setupSpiceEditor(root, { getDocument, getSourceName, download }) {
+export function setupSpiceEditor(root, { getDocument, getSourceName, download, onChange }) {
   const byId = (id) => root.querySelector('#' + id);
   const sources = byId('setup-sources');
   const wipers = byId('setup-wipers');
@@ -255,7 +255,11 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
     if (value?.version !== 1) throw new Error('Expected a version 1 simulation setup.');
     setup = {...value, wipers: value.wipers ?? {}, bindings: value.bindings ?? {}, probes: value.probes ?? {}};
     render();
+    onChange();
   }
+
+  root.addEventListener('input', () => onChange());
+  root.addEventListener('change', () => onChange());
 
   function editorAction(action) {
     return async () => {
@@ -298,6 +302,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
       if (ticket === modelRequest) {
         pendingImport = false;
         modelFiles.value = '';
+        onChange();
       }
     }
   });
@@ -315,6 +320,12 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download })
   });
 
   return {
+    loadHosted(value) { open(value); },
+    missingModels() {
+      readBindings();
+      return [...new Set(Object.values(setup.bindings).map(({model}) => model)
+        .filter((model) => model && !models.has(model.toLowerCase())))];
+    },
     prepare(analysis) {
       if (!setup) open({version: 1});
       const knobs = analysis === 'setup-knobs';

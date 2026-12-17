@@ -216,6 +216,12 @@
           <button id="setup-save" type="button">Save setup</button>
         </div>
         <p id="setup-status" role="status"></p>
+        <p id="hosted-setup-status" role="status" hidden></p>
+        <div id="setup-share" hidden>
+          <button id="copy-setup-link" type="button">Copy setup link</button>
+          <input id="setup-link" type="url" readonly hidden aria-label="Published setup link">
+          <span id="setup-share-status" role="status"></span>
+        </div>
         <details open>
           <summary>Sources and load</summary>
           <div id="setup-sources"></div>
