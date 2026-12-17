@@ -3,13 +3,14 @@
 
 import { listModelFolders, writeAutoRescan, writeModelFolder } from './spice-model-library.mjs';
 
-async function folderReadAccess(folder) {
+async function folderReadAccess(folder, restore = false) {
   try {
-    const permission = await folder.queryPermission({mode: 'read'});
+    const permission = restore ? await folder.requestPermission({mode: 'read'})
+      : await folder.queryPermission({mode: 'read'});
     if (permission === 'granted') return 'Granted';
     if (permission === 'prompt') return 'Permission needed';
-  } catch {
-    // Saved handles may no longer be readable.
+  } catch (error) {
+    if (restore && error.name === 'AbortError') return 'Permission needed';
   }
   return 'Unavailable';
 }
@@ -45,7 +46,22 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     name.textContent = 'Folder: ' + folder.name;
     const access = document.createElement('div');
     access.textContent = 'Read access: Checking…';
-    void folderReadAccess(folder).then((result) => { access.textContent = 'Read access: ' + result; });
+    access.setAttribute('aria-live', 'polite');
+    const restore = document.createElement('button');
+    restore.type = 'button';
+    restore.textContent = 'Restore read access';
+    restore.hidden = true;
+    function showReadAccess(result) {
+      access.textContent = 'Read access: ' + result;
+      restore.hidden = result !== 'Permission needed';
+    }
+    void folderReadAccess(folder).then(showReadAccess);
+    restore.onclick = async () => {
+      if (restore.hidden || restore.disabled) return;
+      restore.disabled = true;
+      showReadAccess(await folderReadAccess(folder, true));
+      restore.disabled = false;
+    };
     const open = document.createElement('a');
     open.href = target.href;
     open.target = '_blank';
@@ -82,7 +98,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       await refresh();
       return 'Folder forgotten.';
     });
-    row.append(heading, paths, name, access, open, label, change, forget);
+    row.append(heading, paths, name, access, open, label, change, forget, restore);
     list.append(row);
   }
 
