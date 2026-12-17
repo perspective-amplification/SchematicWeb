@@ -22,6 +22,13 @@ async function readLimited(stream, limit) {
   }
 }
 
+export class MissingZipModelError extends Error {}
+export class AmbiguousZipModelError extends Error {}
+
+export function isModelZip(file) {
+  return /\.zip$/i.test(file.name) || ['application/zip', 'application/x-zip-compressed'].includes(file.type);
+}
+
 export async function extractZipModel(bytes, filename) {
   const view = new DataView(bytes);
   const invalid = () => new Error('Unsupported or damaged ZIP archive.');
@@ -47,13 +54,13 @@ export async function extractZipModel(bytes, filename) {
     if (next > footer) throw invalid();
     const name = decoder.decode(new Uint8Array(bytes, offset + 46, nameLength));
     if (name.split('/').at(-1) === filename) {
-      if (match !== undefined) throw new Error('The ZIP contains multiple files named ' + filename + '.');
+      if (match !== undefined) throw new AmbiguousZipModelError('The ZIP contains multiple files named ' + filename + '.');
       match = offset;
     }
     offset = next;
   }
   if (offset !== footer) throw invalid();
-  if (match === undefined) throw new Error('The ZIP does not contain ' + filename + '.');
+  if (match === undefined) throw new MissingZipModelError('The ZIP does not contain ' + filename + '.');
 
   const method = view.getUint16(match + 10, true);
   const compressed = view.getUint32(match + 20, true);

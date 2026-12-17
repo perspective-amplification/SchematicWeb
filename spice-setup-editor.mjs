@@ -5,7 +5,7 @@ import { endpointKey, property } from './document.mjs';
 import { mappedDevice, readModels } from './mapped-spice.mjs';
 import { listModelFiles, modelFileRecord, modelLibraryBackup, resolveModelFiles, restoreModelLibraryBackup,
   writeModelFiles } from './spice-model-library.mjs';
-import { downloadModelFile, modelFileFromZip } from './spice-model-download.mjs';
+import { AmbiguousZipModelError, downloadModelFile, isModelZip, MissingZipModelError, modelFileFromZip } from './spice-model-download.mjs';
 import { sweepDefaults } from './spice-sweep.mjs';
 
 const sourceFields = [
@@ -64,6 +64,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const checklist = byId('model-checklist');
   const checklistRows = byId('model-checklist-rows');
   const downloadMissing = byId('download-missing-models');
+  const attachLocal = byId('attach-local-models');
+  const localBatch = byId('local-model-batch');
+  const batchStatus = byId('local-model-batch-status');
   const replaceFile = byId('replace-spice-model');
   let replaceId;
   let sessionFiles = [];
@@ -282,6 +285,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     }
     overrides.clear();
     rowMessages.clear();
+    batchStatus.hidden = true;
     setup = {...value, wipers: value.wipers ?? {}, bindings: value.bindings ?? {}, probes: value.probes ?? {}};
     render();
     resolveLibrary();
@@ -420,6 +424,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     const pins = Object.entries(setup.modelPins ?? {});
     checklist.hidden = pins.length === 0;
     downloadMissing.disabled = pendingImport || pendingLibrary || !missingDownloads().length;
+    attachLocal.disabled = pendingImport || pendingLibrary;
     checklistRows.replaceChildren();
     for (const [key, fingerprint] of pins) {
       const file = models.get(key)?.file;
@@ -471,19 +476,24 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     }));
   }
 
-  async function attachPinnedModels(requests) {
-    if (pendingImport || !requests.length) return;
+  attachLocal.onclick = () => localBatch.click();
+  localBatch.onchange = () => {
+    const files = [...localBatch.files];
+    localBatch.value = '';
+    if (files.length) void withPinnedImport((remember, isCurrent) => attachLocalBatch(files, remember, isCurrent));
+  };
+
+  async function withPinnedImport(action) {
+    if (!setup || pendingImport) return;
     const targetSetup = setup;
     const ticket = ++modelRequest;
     const remember = byId('remember-spice-models').checked;
     const isCurrent = () => ticket === modelRequest && setup === targetSetup;
     pendingImport = modelFiles.disabled = true;
+    renderModelChecklist();
+    onChange();
     try {
-      for (const request of requests) {
-        if (!isCurrent()) break;
-        await attachPinnedModel(request, remember, isCurrent);
-        if (isCurrent()) resolveLibrary();
-      }
+      await action(remember, isCurrent);
     } finally {
       if (ticket === modelRequest) {
         pendingImport = modelFiles.disabled = false;
@@ -492,11 +502,99 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     }
   }
 
-  async function attachPinnedModel({key, fingerprint, file, source}, remember, isCurrent) {
+  async function attachPinnedModels(requests) {
+    if (!requests.length) return;
+    await withPinnedImport(async (remember, isCurrent) => {
+      for (const request of requests) {
+        if (!isCurrent()) break;
+        await attachPinnedModel(request, remember, isCurrent);
+        if (isCurrent()) resolveLibrary();
+      }
+    });
+  }
+
+  async function attachLocalBatch(files, remember, isCurrent) {
+    const pins = Object.entries(setup.modelPins ?? {});
+    const archives = new Set(pins.map(([key, pin]) => pinnedDownload(key, pin))
+      .filter((source) => source?.archive === true).map(({filename}) => filename));
+    const matched = new Set();
+    const issues = new Map();
+    const skipped = [];
+    batchStatus.hidden = false;
+    batchStatus.textContent = 'Checking local model files…';
+
+    async function inspect(file, label, expectedName) {
+      const entry = await modelFileRecord(file.name, await file.text());
+      if (!isCurrent()) return false;
+      let found = false;
+      for (const [key, fingerprint] of pins) {
+        if (!entry.declarations.some((model) => model.key === key)) continue;
+        const archive = pinnedDownload(key, fingerprint);
+        if (expectedName && (archive?.archive !== true || archive.filename !== expectedName)) continue;
+        found = true;
+        if (entry.id !== fingerprint) {
+          issues.set(key, 'Fingerprint mismatch for ' + label + '.');
+          continue;
+        }
+        if (matched.has(key)) continue;
+        await attachPinnedModel({key, fingerprint, entry}, remember, isCurrent);
+        if (!isCurrent()) return found;
+        resolveLibrary();
+        if (models.get(key)?.file.id === fingerprint) matched.add(key);
+      }
+      return found;
+    }
+
+    for (const file of files) {
+      if (!isCurrent()) return;
+      try {
+        if (isModelZip(file)) {
+          let found = false;
+          let reported = false;
+          for (const filename of archives) {
+            if (!isCurrent()) return;
+            try {
+              const model = await modelFileFromZip(file, filename);
+              found = await inspect(model, file.name + ' (' + filename + ')', filename) || found;
+            } catch (error) {
+              if (error instanceof MissingZipModelError) continue;
+              skipped.push(file.name + ' (' + filename + '): ' + error.message);
+              reported = true;
+              if (error instanceof AmbiguousZipModelError) {
+                for (const [key, fingerprint] of pins) {
+                  const source = pinnedDownload(key, fingerprint);
+                  if (source?.archive === true && source.filename === filename) {
+                    issues.set(key, file.name + ': ' + error.message);
+                  }
+                }
+              }
+            }
+          }
+          if (!found && !reported) skipped.push(file.name + ': no matching pinned model was found in the ZIP.');
+        } else if (!await inspect(file, file.name)) {
+          skipped.push(file.name + ': no matching pinned model.');
+        }
+      } catch (error) {
+        skipped.push(file.name + ': ' + error.message);
+      }
+    }
+    if (!isCurrent()) return;
+    for (const [key, message] of issues) {
+      const verified = models.get(key)?.file.id === setup.modelPins[key];
+      rowMessages.set(key, message + (verified ? ' Using the verified file.' : ' Select the exact file from this row.'));
+    }
+    const unresolved = pins.filter(([key]) => !models.has(key)).map(([key]) => key.toUpperCase());
+    batchStatus.textContent = [
+      'Verified ' + matched.size + ' pinned models in this batch.',
+      unresolved.length ? 'Unresolved after this batch: ' + unresolved.join(', ') + '.' : 'All pinned models resolved.',
+      ...skipped,
+    ].join(' ');
+  }
+
+  async function attachPinnedModel({key, fingerprint, file, source, entry}, remember, isCurrent) {
     if (setup.modelPins?.[key] !== fingerprint || (source && models.has(key))) return;
-    const localZip = file && (/\.zip$/i.test(file.name) || file.type === 'application/zip' ||
-      file.type === 'application/x-zip-compressed');
-    rowMessages.set(key, source ? 'Downloading ' + source.filename + '…' : 'Checking ' + file.name + '…');
+    const localZip = file && isModelZip(file);
+    rowMessages.set(key, source ? 'Downloading ' + source.filename + '…' : 'Checking ' + (entry?.filename ?? file.name) + '…');
     renderModelChecklist();
     onChange();
     try {
@@ -507,16 +605,16 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
         file = await modelFileFromZip(file, archive.filename);
       }
       if (!isCurrent()) return;
-      const entry = await modelFileRecord(file.name, await file.text());
+      entry ??= await modelFileRecord(file.name, await file.text());
       if (!isCurrent()) return;
-      if ((source || localZip) && entry.id !== fingerprint) throw new Error('Fingerprint mismatch for ' + file.name + '.');
+      if ((source || localZip) && entry.id !== fingerprint) throw new Error('Fingerprint mismatch for ' + entry.filename + '.');
       readBindings();
       const type = modelTypes(overview()).get(key);
       if (!entry.declarations.some((model) => model.key === key && (!type || model.type === type))) {
-        throw new Error(file.name + ' does not declare a compatible ' + key.toUpperCase() + ' model.');
+        throw new Error(entry.filename + ' does not declare a compatible ' + key.toUpperCase() + ' model.');
       }
       if (entry.id !== fingerprint && models.get(key)?.file.id === fingerprint) {
-        throw new Error('Fingerprint mismatch for ' + file.name + '. Still using the verified file.');
+        throw new Error('Fingerprint mismatch for ' + entry.filename + '. Still using the verified file.');
       }
       overrides.delete(key);
       if (entry.id === fingerprint && remember) {
@@ -524,12 +622,12 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
           await writeModelFiles([entry]);
           if (!isCurrent()) return;
           sessionFiles = sessionFiles.filter(({modelKey}) => modelKey !== key);
-          rowMessages.set(key, 'Saved ' + file.name + ' in this browser.');
+          rowMessages.set(key, 'Saved ' + entry.filename + ' in this browser.');
           await refreshLibrary();
           return;
         } catch {
           if (!isCurrent()) return;
-          rowMessages.set(key, 'Could not save ' + file.name + '. Using it for this session.');
+          rowMessages.set(key, 'Could not save ' + entry.filename + '. Using it for this session.');
         }
       } else {
         rowMessages.delete(key);
