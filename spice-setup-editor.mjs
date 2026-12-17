@@ -311,6 +311,85 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       (missing.length ? ' Reattach model files for ' + missing.join(', ') + '.' : '');
   });
 
+  function downloadSourceUrl(value) {
+    if (typeof value !== 'string' || !/^https:\/\//i.test(value) || !URL.canParse(value)) return null;
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url : null;
+  }
+
+  function modelDownloadSource(key, fingerprint) {
+    const container = document.createElement('div');
+    const download = document.createElement('div');
+    const editor = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Download source';
+    const url = document.createElement('input');
+    url.inputMode = 'url';
+    const filename = document.createElement('input');
+    const archive = document.createElement('input');
+    archive.type = 'checkbox';
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    apply.textContent = 'Apply source';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Remove source';
+    const feedback = document.createElement('div');
+    feedback.role = 'status';
+
+    function renderSource() {
+      const source = setup.modelSources?.[key];
+      url.value = typeof source?.url === 'string' ? source.url : '';
+      filename.value = typeof source?.filename === 'string' ? source.filename : '';
+      archive.checked = source?.archive === true;
+      remove.disabled = !source;
+      download.replaceChildren();
+      if (!source) return;
+      if (source.fingerprint !== fingerprint) {
+        download.textContent = 'Download link inactive because the fingerprint changed. Review and apply the source for this pin.';
+        return;
+      }
+      const href = downloadSourceUrl(source.url);
+      if (!href || !filename.value.trim()) return;
+      const link = document.createElement('a');
+      link.href = href.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = archive.checked ? 'Download ZIP' : 'Download ' + filename.value;
+      download.append(link);
+      if (archive.checked) download.append(' and extract ' + filename.value);
+    }
+
+    apply.onclick = () => {
+      const href = downloadSourceUrl(url.value.trim());
+      const name = filename.value.trim();
+      if (!href || !name) {
+        feedback.textContent = href ? 'Enter the expected filename.' : 'Enter an HTTPS download URL without credentials.';
+        (href ? filename : url).focus();
+        return;
+      }
+      const source = {fingerprint, filename: name, url: href.href};
+      if (archive.checked) source.archive = true;
+      setup.modelSources = {...setup.modelSources, [key]: source};
+      renderSource();
+      feedback.textContent = 'Source updated. Use Save setup to keep this change.';
+    };
+    remove.onclick = () => {
+      const sources = {...setup.modelSources};
+      delete sources[key];
+      setup.modelSources = sources;
+      renderSource();
+      feedback.textContent = 'Source removed. Use Save setup to keep this change.';
+      summary.focus();
+    };
+
+    editor.append(summary, labelled('HTTPS download URL', url), labelled('Expected filename', filename),
+      labelled('ZIP archive', archive), apply, remove, feedback);
+    container.append(download, editor);
+    renderSource();
+    return container;
+  }
+
   function renderModelChecklist() {
     const pins = Object.entries(setup.modelPins ?? {});
     checklist.hidden = pins.length === 0;
@@ -330,19 +409,6 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
         const expected = document.createElement('div');
         expected.textContent = 'Expected SHA-256 ' + fingerprint;
         row.append(expected);
-      }
-      const source = setup.modelSources?.[key];
-      if (source?.fingerprint === fingerprint && typeof source.filename === 'string' &&
-          typeof source.url === 'string' && URL.canParse(source.url) && new URL(source.url).protocol === 'https:') {
-        const link = document.createElement('a');
-        link.href = source.url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = source.archive === true ? 'Download ZIP' : 'Download ' + source.filename;
-        const download = document.createElement('div');
-        download.append(link);
-        if (source.archive === true) download.append(' and extract ' + source.filename);
-        row.append(download);
       }
       const picker = document.createElement('input');
       picker.type = 'file';
@@ -365,6 +431,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
         feedback.textContent = message;
         row.append(feedback);
       }
+      row.append(modelDownloadSource(key, fingerprint));
       checklistRows.append(row);
     }
   }
