@@ -481,7 +481,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
 
   function attachSelectedModels(files) {
     if (files.length && !attachLocal.disabled) {
-      void withPinnedImport((remember, isCurrent) => attachLocalBatch(files, remember, isCurrent));
+      void withPinnedImport((remember, isCurrent) => attachLocalBatch(files.map((file) => ({file, path: file.name})), remember, isCurrent));
     }
   }
 
@@ -514,9 +514,21 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     event.preventDefault();
     if (attachLocal.disabled) return;
     const files = [...event.dataTransfer.files];
+    // Resolve entries while the drop's data store is readable.
+    const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file')
+      .map((item) => ({entry: item.webkitGetAsEntry?.(), file: item.getAsFile()}));
+    const hasFolder = entries.some(({entry}) => entry?.isDirectory);
     const row = event.target.closest('[data-model-pin]');
     if (!row) {
-      attachSelectedModels(files);
+      if (hasFolder) void withPinnedImport((remember, isCurrent) => attachDroppedFolders(entries, remember, isCurrent));
+      else if (files.length) attachSelectedModels(files);
+      else {
+        batchStatus.hidden = false;
+        batchStatus.textContent = 'Could not read the drop. Use Attach local files and ZIPs to select individual files.';
+      }
+    } else if (hasFolder) {
+      rowMessages.set(row.dataset.modelPin, 'Drop folders above the model rows to attach them as a batch.');
+      renderModelChecklist();
     } else if (files.length === 1) {
       const key = row.dataset.modelPin;
       void attachPinnedModels([{key, fingerprint: setup.modelPins[key], file: files[0]}]);
@@ -556,13 +568,49 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     });
   }
 
-  async function attachLocalBatch(files, remember, isCurrent) {
+  async function attachDroppedFolders(entries, remember, isCurrent) {
+    const files = [];
+    const skipped = [];
+    batchStatus.hidden = false;
+    batchStatus.textContent = 'Reading dropped folders…';
+
+    async function visit(entry, path) {
+      if (!isCurrent()) return;
+      try {
+        if (entry.isFile) {
+          const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+          files.push({file, path});
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          // A directory reader can return several batches before it is exhausted.
+          while (isCurrent()) {
+            const children = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+            if (!children.length) break;
+            for (const child of children) await visit(child, path + '/' + child.name);
+          }
+        }
+      } catch {
+        skipped.push(path + ': could not read this item. Use Attach local files and ZIPs to select files directly.');
+      }
+    }
+
+    for (const {entry, file} of entries) {
+      if (!isCurrent()) return;
+      if (entry) await visit(entry, entry.name);
+      else if (file) files.push({file, path: file.name});
+      else skipped.push('Could not read a dropped item. Use Attach local files and ZIPs to select files directly.');
+    }
+    if (!isCurrent()) return;
+    if (!files.length && !skipped.length) skipped.push('No files found in the dropped folders.');
+    await attachLocalBatch(files, remember, isCurrent, skipped);
+  }
+
+  async function attachLocalBatch(files, remember, isCurrent, skipped = []) {
     const pins = Object.entries(setup.modelPins ?? {});
     const archives = new Set(pins.map(([key, pin]) => pinnedDownload(key, pin))
       .filter((source) => source?.archive === true).map(({filename}) => filename));
     const matched = new Set();
     const issues = new Map();
-    const skipped = [];
     batchStatus.hidden = false;
     batchStatus.textContent = 'Checking local model files…';
 
@@ -588,7 +636,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       return found;
     }
 
-    for (const file of files) {
+    for (const {file, path} of files) {
       if (!isCurrent()) return;
       try {
         if (isModelZip(file)) {
@@ -598,27 +646,27 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
             if (!isCurrent()) return;
             try {
               const model = await modelFileFromZip(file, filename);
-              found = await inspect(model, file.name + ' (' + filename + ')', filename) || found;
+              found = await inspect(model, path + ' (' + filename + ')', filename) || found;
             } catch (error) {
               if (error instanceof MissingZipModelError) continue;
-              skipped.push(file.name + ' (' + filename + '): ' + error.message);
+              skipped.push(path + ' (' + filename + '): ' + error.message);
               reported = true;
               if (error instanceof AmbiguousZipModelError) {
                 for (const [key, fingerprint] of pins) {
                   const source = pinnedDownload(key, fingerprint);
                   if (source?.archive === true && source.filename === filename) {
-                    issues.set(key, file.name + ': ' + error.message);
+                    issues.set(key, path + ': ' + error.message);
                   }
                 }
               }
             }
           }
-          if (!found && !reported) skipped.push(file.name + ': no matching pinned model was found in the ZIP.');
-        } else if (!await inspect(file, file.name)) {
-          skipped.push(file.name + ': no matching pinned model.');
+          if (!found && !reported) skipped.push(path + ': no matching pinned model was found in the ZIP.');
+        } else if (!await inspect(file, path)) {
+          skipped.push(path + ': no matching pinned model.');
         }
       } catch (error) {
-        skipped.push(file.name + ': ' + error.message);
+        skipped.push(path + ': ' + error.message);
       }
     }
     if (!isCurrent()) return;
