@@ -3,6 +3,7 @@
 
 import { endpointKey, property } from './document.mjs';
 import { mappedDevice, readModels } from './mapped-spice.mjs';
+import { listModelFiles, modelFileRecord, resolveModelFiles, writeModelFiles } from './spice-model-library.mjs';
 import { sweepDefaults } from './spice-sweep.mjs';
 
 const sourceFields = [
@@ -52,8 +53,18 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const detailRange = byId('sweep-detail-range');
   detail.onchange = () => { detailRange.hidden = detailRange.disabled = detail.disabled || !detail.checked; };
   let setup;
-  let modelTexts = [];
+  const libraryStatus = byId('local-model-status');
+  const libraryList = byId('local-model-files');
+  const conflictsPanel = byId('local-model-conflicts');
+  const replaceFile = byId('replace-spice-model');
+  let replaceId;
+  let sessionTexts = [];
+  let savedFiles = [];
   let models = new Map();
+  let conflicts = new Map();
+  let libraryRequest = 0;
+  let pendingLibrary = false;
+  const preferences = new Map();
   let setupRequest = 0;
   let modelRequest = 0;
   let pendingImport = false;
@@ -255,6 +266,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     if (value?.version !== 1) throw new Error('Expected a version 1 simulation setup.');
     setup = {...value, wipers: value.wipers ?? {}, bindings: value.bindings ?? {}, probes: value.probes ?? {}};
     render();
+    void refreshLibrary();
     onChange();
   }
 
@@ -283,21 +295,118 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       (missing.length ? ' Reattach model files for ' + missing.join(', ') + '.' : '');
   });
 
+  function resolveLibrary() {
+    if (!setup) return;
+    readBindings();
+    const parts = overview();
+    const types = new Map(parts.flatMap(({ref, device}) => {
+      const model = setup.bindings[ref]?.model;
+      return device && model ? [[model.toLowerCase(), device.type]] : [];
+    }));
+    const resolved = resolveModelFiles(savedFiles, sessionTexts, preferences, types);
+    models = resolved.resolved;
+    conflicts = resolved.conflicts;
+    renderBindings(parts, anchors(parts));
+    conflictsPanel.replaceChildren();
+    for (const [key, candidates] of conflicts) {
+      const select = selectOptions('Choose a saved file', candidates.map(({file}) =>
+        [file.filename + ' · ' + file.id.slice(0, 8), file.id]));
+      select.onchange = () => {
+        if (!select.value) return;
+        preferences.set(key, select.value);
+        resolveLibrary();
+      };
+      conflictsPanel.append(labelled('Multiple saved versions of ' + key, select));
+    }
+    onChange();
+  }
+
+  async function refreshLibrary() {
+    const ticket = ++libraryRequest;
+    pendingLibrary = true;
+    try {
+      const files = await listModelFiles();
+      if (ticket !== libraryRequest) return;
+      savedFiles = files;
+      libraryStatus.textContent = files.length ? files.length + ' model files saved in this browser.' : 'No saved model files.';
+      renderLibrary();
+    } catch {
+      if (ticket === libraryRequest) libraryStatus.textContent = 'Local model storage unavailable. Attach files for this session.';
+    } finally {
+      if (ticket === libraryRequest) {
+        pendingLibrary = false;
+        resolveLibrary();
+      }
+    }
+  }
+
+  function renderLibrary() {
+    libraryList.replaceChildren();
+    for (const file of savedFiles) {
+      const row = document.createElement('li');
+      row.append(file.filename + ' · ' + file.declarations.map(({key}) => key).join(', '));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', 'Remove ' + file.filename);
+      remove.onclick = editorAction(async () => {
+        await writeModelFiles([], file.id);
+        await refreshLibrary();
+      });
+      const replace = document.createElement('button');
+      replace.type = 'button';
+      replace.textContent = 'Replace';
+      replace.setAttribute('aria-label', 'Replace ' + file.filename);
+      replace.onclick = () => {
+        replaceId = file.id;
+        replaceFile.click();
+      };
+      row.append(remove, replace);
+      libraryList.append(row);
+    }
+  }
+
+  replaceFile.onchange = editorAction(async () => {
+    const file = replaceFile.files[0], target = replaceId;
+    replaceFile.value = '';
+    if (!file || !target) return;
+    const entry = await modelFileRecord(file.name, await file.text());
+    await writeModelFiles([entry], target);
+    await refreshLibrary();
+  });
+
   modelFiles.onchange = editorAction(async () => {
     const files = [...modelFiles.files];
     if (!files.length) return;
     const ticket = ++modelRequest;
+    const remember = byId('remember-spice-models').checked;
     pendingImport = true;
+    onChange();
     try {
       const texts = await Promise.all(files.map((file) => file.text()));
       if (ticket !== modelRequest) return;
       const imported = readModels(texts);
-      readBindings();
-      modelTexts = texts;
-      models = imported;
-      const parts = overview();
-      renderBindings(parts, anchors(parts));
-      status.textContent = 'Imported ' + [...models.keys()].join(', ') + '.';
+      if (remember) {
+        try {
+          const entries = await Promise.all(files.map((file, i) => modelFileRecord(file.name, texts[i])));
+          if (ticket !== modelRequest) return;
+          await writeModelFiles(entries);
+          if (ticket !== modelRequest) return;
+          sessionTexts = [];
+          for (const entry of entries) {
+            for (const {key} of entry.declarations) preferences.set(key, entry.id);
+          }
+          status.textContent = 'Imported and remembered ' + [...imported.keys()].join(', ') + '.';
+          await refreshLibrary();
+          return;
+        } catch {
+          if (ticket !== modelRequest) return;
+          libraryStatus.textContent = 'Could not save model files. The attachments are available for this session.';
+        }
+      }
+      sessionTexts = texts;
+      resolveLibrary();
+      status.textContent = 'Imported ' + [...imported.keys()].join(', ') + '.';
     } finally {
       if (ticket === modelRequest) {
         pendingImport = false;
@@ -321,10 +430,14 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
 
   return {
     loadHosted(value) { open(value); },
-    missingModels() {
+    modelReadiness() {
       readBindings();
-      return [...new Set(Object.values(setup.bindings).map(({model}) => model)
+      const unresolved = [...new Set(Object.values(setup.bindings).map(({model}) => model)
         .filter((model) => model && !models.has(model.toLowerCase())))];
+      return {
+        missing: unresolved.filter((model) => !conflicts.has(model.toLowerCase())),
+        ambiguous: unresolved.filter((model) => conflicts.has(model.toLowerCase())),
+      };
     },
     prepare(analysis) {
       if (!setup) open({version: 1});
@@ -344,13 +457,17 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       modelFiles.value = '';
       setup = undefined;
       models = new Map();
-      modelTexts = [];
+      conflicts = new Map();
+      sessionTexts = [];
+      preferences.clear();
+      ++libraryRequest;
+      pendingLibrary = false;
       status.textContent = '';
     },
     current() {
-      if (pendingImport) throw new Error('Wait for the model imports to finish.');
+      if (pendingImport || pendingLibrary) throw new Error('Loading local models…');
       read();
-      return {setup, modelTexts};
+      return {setup, modelTexts: [...models.values()].map(({lines}) => lines.join('\n'))};
     },
   };
 }

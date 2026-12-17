@@ -260,6 +260,14 @@
         <details open>
           <summary>Models and pin mappings</summary>
           <p><label for="spice-models">Import model files</label> <input id="spice-models" type="file" multiple></p>
+          <label class="model-remember"><input id="remember-spice-models" type="checkbox"> Remember imported files in this browser</label>
+          <details>
+            <summary>Local model library</summary>
+            <p id="local-model-status" role="status"></p>
+            <ul id="local-model-files"></ul>
+            <input id="replace-spice-model" type="file" hidden>
+          </details>
+          <div id="local-model-conflicts"></div>
           <div id="setup-bindings"></div>
         </details>
         <details>

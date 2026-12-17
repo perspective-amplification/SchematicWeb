@@ -8,6 +8,8 @@ Once deployed, the [runnable VPA Core link](https://perspective-amplification.gi
 
 **Copy setup link** shares the published drawing and setup with the currently selected analysis. Local changes can be saved as a companion file and hosted separately. A recovery draft takes precedence when opening a link.
 
+Check **Remember imported files in this browser** before adding the files to keep them in the site's local model library. Reopening the runnable link in the same browser profile resolves saved models by name and type. Choose a file if more than one saved version matches. **Local model library** lists saved files and lets you replace or remove them. File contents stay in browser storage. Leave the checkbox clear for session-only attachments.
+
 ## Model files
 
 - onsemi [MMBFJ201](https://www.onsemi.com/download/models/lib/mmbfj201.lib), [SS8550](https://www.onsemi.com/download/models/lib/ss8550.lib) and [SS8050](https://www.onsemi.com/download/models/lib/ss8050.lib). Save the three `.lib` files.

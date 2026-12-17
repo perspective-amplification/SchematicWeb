@@ -103,6 +103,10 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #setup-transient label, #setup-sweep label { margin-block: var(--pa-2); }
 #setup-sweep .sweep-detail-toggle { display: flex; align-items: center; gap: var(--pa-2); }
 #setup-sweep .sweep-detail-toggle input { width: auto; }
+#spice-setup .model-remember { display: flex; align-items: center; }
+#spice-setup .model-remember input { width: auto; }
+#local-model-files { overflow-wrap: anywhere; }
+#local-model-files button { margin: var(--pa-1); }
 #spice-results .sweep-point, #knob-archive-results .sweep-point { cursor: pointer; }
 #setup-sweep .sweep-detail-toggle[hidden] { display: none; }
 .knob-table { overflow-x: auto; }

@@ -1596,9 +1596,12 @@ function updateLinkedSetup() {
   try {
     const {setup, modelTexts} = spiceSetupEditor.current();
     validateSetupTerminals(doc, setup);
-    const missing = spiceSetupEditor.missingModels();
-    if (missing.length) {
-      status.textContent = 'Attach local model files for ' + missing.join(', ') + '.';
+    const {missing, ambiguous} = spiceSetupEditor.modelReadiness();
+    if (missing.length || ambiguous.length) {
+      status.textContent = [
+        missing.length ? 'Attach local model files for ' + missing.join(', ') + '.' : '',
+        ambiguous.length ? 'Choose a saved model file for ' + ambiguous.join(', ') + '.' : '',
+      ].filter(Boolean).join(' ');
       return;
     }
     exportMappedSpice(doc, setup, modelTexts, 'dc');
