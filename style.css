@@ -106,6 +106,7 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #spice-setup .model-remember { display: flex; align-items: center; }
 #spice-setup .model-remember input { width: auto; }
 #model-checklist { font-size: var(--pa-text-sm); overflow-wrap: anywhere; }
+#model-checklist.is-file-drag-over { outline: 2px dashed var(--pa-link); outline-offset: var(--pa-1); }
 #model-checklist h3 { font-size: inherit; margin-block: var(--pa-2); }
 #model-checklist-rows { list-style: none; padding: 0; margin: 0; }
 #model-checklist-rows li { border-bottom: var(--pa-border); padding-block: var(--pa-2); }

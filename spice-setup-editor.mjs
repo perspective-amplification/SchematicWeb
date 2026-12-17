@@ -425,6 +425,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     checklist.hidden = pins.length === 0;
     downloadMissing.disabled = pendingImport || pendingLibrary || !missingDownloads().length;
     attachLocal.disabled = pendingImport || pendingLibrary;
+    if (checklist.hidden || attachLocal.disabled) checklist.classList.remove('is-file-drag-over');
     checklistRows.replaceChildren();
     for (const [key, fingerprint] of pins) {
       const file = models.get(key)?.file;
@@ -476,12 +477,33 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     }));
   }
 
+  function attachSelectedModels(files) {
+    if (files.length && !attachLocal.disabled) {
+      void withPinnedImport((remember, isCurrent) => attachLocalBatch(files, remember, isCurrent));
+    }
+  }
+
   attachLocal.onclick = () => localBatch.click();
   localBatch.onchange = () => {
     const files = [...localBatch.files];
     localBatch.value = '';
-    if (files.length) void withPinnedImport((remember, isCurrent) => attachLocalBatch(files, remember, isCurrent));
+    attachSelectedModels(files);
   };
+  checklist.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = attachLocal.disabled ? 'none' : 'copy';
+    checklist.classList.toggle('is-file-drag-over', !attachLocal.disabled);
+  });
+  checklist.addEventListener('dragleave', (event) => {
+    if (!checklist.contains(event.relatedTarget)) checklist.classList.remove('is-file-drag-over');
+  });
+  checklist.addEventListener('drop', (event) => {
+    checklist.classList.remove('is-file-drag-over');
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    attachSelectedModels([...event.dataTransfer.files]);
+  });
 
   async function withPinnedImport(action) {
     if (!setup || pendingImport) return;
