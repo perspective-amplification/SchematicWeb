@@ -264,7 +264,9 @@
             <p>Drop one file or ZIP on a model row, or drop files and folders here.</p>
             <button id="download-missing-models" type="button">Download and attach missing models</button>
             <button id="attach-local-models" type="button">Attach local files and ZIPs</button>
+            <button id="choose-model-folder" type="button" hidden>Choose model folder</button>
             <input id="local-model-batch" type="file" multiple hidden>
+            <input id="local-model-folder" type="file" webkitdirectory multiple hidden>
             <p id="local-model-batch-status" role="status" hidden></p>
             <ul id="model-checklist-rows" aria-live="polite"></ul>
           </section>

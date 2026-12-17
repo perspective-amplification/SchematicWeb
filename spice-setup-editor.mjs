@@ -66,6 +66,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const downloadMissing = byId('download-missing-models');
   const attachLocal = byId('attach-local-models');
   const localBatch = byId('local-model-batch');
+  const chooseFolder = byId('choose-model-folder');
+  const localFolder = byId('local-model-folder');
+  chooseFolder.hidden = !('webkitdirectory' in localFolder);
   const batchStatus = byId('local-model-batch-status');
   let modelDropTarget;
   const replaceFile = byId('replace-spice-model');
@@ -425,7 +428,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     const pins = Object.entries(setup.modelPins ?? {});
     checklist.hidden = pins.length === 0;
     downloadMissing.disabled = pendingImport || pendingLibrary || !missingDownloads().length;
-    attachLocal.disabled = pendingImport || pendingLibrary;
+    attachLocal.disabled = chooseFolder.disabled = pendingImport || pendingLibrary;
     setModelDropTarget(null);
     checklistRows.replaceChildren();
     for (const [key, fingerprint] of pins) {
@@ -480,9 +483,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   }
 
   function attachSelectedModels(files) {
-    if (files.length && !attachLocal.disabled) {
-      void withPinnedImport((remember, isCurrent) => attachLocalBatch(files.map((file) => ({file, path: file.name})), remember, isCurrent));
-    }
+    if (!files.length || attachLocal.disabled) return;
+    const candidates = files.map((file) => ({file, path: file.webkitRelativePath || file.name}));
+    void withPinnedImport((remember, isCurrent) => attachLocalBatch(candidates, remember, isCurrent));
   }
 
   attachLocal.onclick = () => localBatch.click();
@@ -491,6 +494,13 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     localBatch.value = '';
     attachSelectedModels(files);
   };
+  chooseFolder.onclick = () => localFolder.click();
+  localFolder.onchange = () => {
+    const files = [...localFolder.files];
+    localFolder.value = '';
+    attachSelectedModels(files);
+  };
+
   function setModelDropTarget(target) {
     if (modelDropTarget === target) return;
     modelDropTarget?.classList.remove('is-file-drag-over');
