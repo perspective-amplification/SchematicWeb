@@ -15,6 +15,7 @@ import { showKnobResults } from './spice-knob-results.mjs';
 import { sweepLevels } from './spice-sweep.mjs';
 import { showSweepResults } from './spice-sweep-results.mjs';
 import { showTransientResult } from './spice-waveform.mjs';
+import { setupModelFolderManager } from './spice-model-folder-manager.mjs';
 import { setupSpiceEditor } from './spice-setup-editor.mjs';
 import { setupSymbolWorkflow } from './symbol-workflow.mjs';
 import { addNote, copyFragment, emptySelection, fragmentFormat, pasteFragment, selectionSize,
@@ -730,6 +731,7 @@ const spiceDialog = byId('spice-dialog');
 const spiceAnalysis = byId('spice-analysis');
 let linkedSetup;
 const setupModes = ['setup-dc', 'setup-ac', 'setup-tran', 'setup-sweep', 'setup-knobs'];
+setupModelFolderManager(byId('open-model-folder-manager'), byId('model-folder-manager'));
 const spiceSetupEditor = setupSpiceEditor(byId('spice-setup'), {
   getDocument: () => doc, getSourceName: () => sourceName, download, onChange: updateLinkedSetup,
 });

@@ -54,6 +54,32 @@ export const readAutoRescan = (setupKey) =>
 export const writeAutoRescan = (enabled, setupKey) =>
   transaction('readwrite', (store) => store.put(enabled, folderPreference('auto-rescan', setupKey)), 'preferences');
 
+export function listModelFolders() {
+  return transaction('readonly', (store) => {
+    const preferences = new Map();
+    const result = [];
+    const cursor = store.openCursor();
+    cursor.onsuccess = () => {
+      const item = cursor.result;
+      if (!item) {
+        for (const [setupKey, entry] of preferences) {
+          if (entry.folder) result.push({setupKey, folder: entry.folder, autoRescan: entry.autoRescan === true});
+        }
+        return;
+      }
+      if (Array.isArray(item.key)) {
+        const [name, setupKey] = item.key;
+        const entry = preferences.get(setupKey) ?? {};
+        if (name === 'model-folder') entry.folder = item.value;
+        if (name === 'auto-rescan') entry.autoRescan = item.value;
+        preferences.set(setupKey, entry);
+      }
+      item.continue();
+    };
+    return {result};
+  }, 'preferences');
+}
+
 const backupFormat = 'schematicweb-spice-model-library';
 
 export function modelLibraryBackup(files) {
