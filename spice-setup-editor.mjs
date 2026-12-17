@@ -67,6 +67,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const attachLocal = byId('attach-local-models');
   const localBatch = byId('local-model-batch');
   const batchStatus = byId('local-model-batch-status');
+  let modelDropTarget;
   const replaceFile = byId('replace-spice-model');
   let replaceId;
   let sessionFiles = [];
@@ -425,7 +426,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     checklist.hidden = pins.length === 0;
     downloadMissing.disabled = pendingImport || pendingLibrary || !missingDownloads().length;
     attachLocal.disabled = pendingImport || pendingLibrary;
-    if (checklist.hidden || attachLocal.disabled) checklist.classList.remove('is-file-drag-over');
+    setModelDropTarget(null);
     checklistRows.replaceChildren();
     for (const [key, fingerprint] of pins) {
       const file = models.get(key)?.file;
@@ -433,6 +434,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       const state = file ? (file.id === fingerprint ? 'Verified match' : 'Session override')
         : alternatives.length ? 'Fingerprint mismatch' : 'Missing';
       const row = document.createElement('li');
+      row.dataset.modelPin = key;
       const heading = document.createElement('strong');
       heading.textContent = key.toUpperCase() + ' · ' + state;
       row.append(heading);
@@ -489,20 +491,39 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     localBatch.value = '';
     attachSelectedModels(files);
   };
+  function setModelDropTarget(target) {
+    if (modelDropTarget === target) return;
+    modelDropTarget?.classList.remove('is-file-drag-over');
+    modelDropTarget = target;
+    modelDropTarget?.classList.add('is-file-drag-over');
+  }
+
   checklist.addEventListener('dragover', (event) => {
     if (!event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = attachLocal.disabled ? 'none' : 'copy';
-    checklist.classList.toggle('is-file-drag-over', !attachLocal.disabled);
+    const row = event.target.closest('[data-model-pin]');
+    setModelDropTarget(attachLocal.disabled ? null : row ?? checklist);
   });
   checklist.addEventListener('dragleave', (event) => {
-    if (!checklist.contains(event.relatedTarget)) checklist.classList.remove('is-file-drag-over');
+    if (!modelDropTarget?.contains(event.relatedTarget)) setModelDropTarget(null);
   });
   checklist.addEventListener('drop', (event) => {
-    checklist.classList.remove('is-file-drag-over');
+    setModelDropTarget(null);
     if (!event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
-    attachSelectedModels([...event.dataTransfer.files]);
+    if (attachLocal.disabled) return;
+    const files = [...event.dataTransfer.files];
+    const row = event.target.closest('[data-model-pin]');
+    if (!row) {
+      attachSelectedModels(files);
+    } else if (files.length === 1) {
+      const key = row.dataset.modelPin;
+      void attachPinnedModels([{key, fingerprint: setup.modelPins[key], file: files[0]}]);
+    } else if (files.length > 1) {
+      rowMessages.set(row.dataset.modelPin, 'Drop one file on this row. Drop a batch above the model rows.');
+      renderModelChecklist();
+    }
   });
 
   async function withPinnedImport(action) {
