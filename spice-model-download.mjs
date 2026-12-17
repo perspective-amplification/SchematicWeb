@@ -73,6 +73,12 @@ export async function extractZipModel(bytes, filename) {
   return extracted;
 }
 
+export async function modelFileFromZip(blob, filename) {
+  if (blob.size > downloadLimit) throw new Error('The ZIP archive exceeds the size limit.');
+  const model = await extractZipModel(await blob.arrayBuffer(), filename);
+  return new File([model], filename);
+}
+
 export async function downloadModelFile(url, filename, archive) {
   let response;
   try {
@@ -88,6 +94,5 @@ export async function downloadModelFile(url, filename, archive) {
     throw new Error('The download is unavailable.');
   }
   const blob = await readLimited(response.body, archive ? downloadLimit : modelLimit);
-  const data = archive ? await extractZipModel(await blob.arrayBuffer(), filename) : blob;
-  return new File([data], filename);
+  return archive ? modelFileFromZip(blob, filename) : new File([blob], filename);
 }

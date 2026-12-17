@@ -5,7 +5,7 @@ import { endpointKey, property } from './document.mjs';
 import { mappedDevice, readModels } from './mapped-spice.mjs';
 import { listModelFiles, modelFileRecord, modelLibraryBackup, resolveModelFiles, restoreModelLibraryBackup,
   writeModelFiles } from './spice-model-library.mjs';
-import { downloadModelFile } from './spice-model-download.mjs';
+import { downloadModelFile, modelFileFromZip } from './spice-model-download.mjs';
 import { sweepDefaults } from './spice-sweep.mjs';
 
 const sourceFields = [
@@ -375,7 +375,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       link.rel = 'noopener noreferrer';
       link.textContent = archive.checked ? 'Download ZIP' : 'Download ' + filename.value;
       download.append(link);
-      if (archive.checked) download.append(' and extract ' + filename.value);
+      if (archive.checked) download.append(' and attach it here to extract ' + filename.value + '.');
       if (canAttach) {
         const attach = document.createElement('button');
         attach.type = 'button';
@@ -494,15 +494,22 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
 
   async function attachPinnedModel({key, fingerprint, file, source}, remember, isCurrent) {
     if (setup.modelPins?.[key] !== fingerprint || (source && models.has(key))) return;
+    const localZip = file && (/\.zip$/i.test(file.name) || file.type === 'application/zip' ||
+      file.type === 'application/x-zip-compressed');
     rowMessages.set(key, source ? 'Downloading ' + source.filename + '…' : 'Checking ' + file.name + '…');
     renderModelChecklist();
     onChange();
     try {
       if (source) file = await downloadModelFile(source.url, source.filename, source.archive === true);
+      if (localZip) {
+        const archive = pinnedDownload(key, fingerprint);
+        if (archive?.archive !== true) throw new Error('No ZIP download source is configured for this pin. Select the extracted model file.');
+        file = await modelFileFromZip(file, archive.filename);
+      }
       if (!isCurrent()) return;
       const entry = await modelFileRecord(file.name, await file.text());
       if (!isCurrent()) return;
-      if (source && entry.id !== fingerprint) throw new Error('Fingerprint mismatch for ' + file.name + '.');
+      if ((source || localZip) && entry.id !== fingerprint) throw new Error('Fingerprint mismatch for ' + file.name + '.');
       readBindings();
       const type = modelTypes(overview()).get(key);
       if (!entry.declarations.some((model) => model.key === key && (!type || model.type === type))) {
@@ -529,7 +536,11 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       }
       sessionFiles = [...sessionFiles.filter(({modelKey}) => modelKey !== key), {...entry, modelKey: key}];
     } catch (error) {
-      if (isCurrent()) rowMessages.set(key, error.message + (source ? ' Select the exact file from this row.' : ''));
+      if (isCurrent()) {
+        const fallback = source?.archive === true ? ' Download the ZIP and attach it from this row.'
+          : source ? ' Select the exact file from this row.' : '';
+        rowMessages.set(key, error.message + fallback);
+      }
     }
   }
 
