@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Oliver Gardiner
 
-import { listModelFolders, writeAutoRescan, writeModelFolder } from './spice-model-library.mjs';
+import { listModelFiles, listModelFolders, writeAutoRescan, writeModelFiles, writeModelFolder } from './spice-model-library.mjs';
+import { inspectPinnedModels, pinnedSource, readModelDirectory, validateModelPins } from './spice-pinned-model-scan.mjs';
 
 async function folderReadAccess(folder, restore = false) {
   try {
@@ -13,6 +14,41 @@ async function folderReadAccess(folder, restore = false) {
     if (restore && error.name === 'AbortError') return 'Permission needed';
   }
   return 'Unavailable';
+}
+
+async function rescanSetup(folder, setupUrl) {
+  const response = await fetch(setupUrl, {credentials: 'omit', redirect: 'error', cache: 'no-store'});
+  if (!response.ok) throw new Error('The setup file returned HTTP ' + response.status + '.');
+  const setup = JSON.parse((await response.text()).replace(/^\uFEFF/, ''));
+  const pins = validateModelPins(setup);
+  if (!pins.length) return ['This setup has no pinned models.'];
+
+  const saved = new Map((await listModelFiles()).map((file) => [file.id, file]));
+  const available = new Map(pins.filter(([key, pin]) => saved.get(pin)?.declarations.some((model) => model.key === key))
+    .map(([key, pin]) => [key, saved.get(pin).filename]));
+  const pending = pins.filter(([key]) => !available.has(key)).map(([key, pin]) => [key, pin, pinnedSource(setup, key, pin)]);
+  const exact = new Map();
+  let issues = new Map();
+  let skipped = [];
+  if (pending.length) {
+    const directory = await readModelDirectory(folder);
+    skipped = directory.skipped;
+    ({issues} = await inspectPinnedModels(directory.files, pending, {
+      skipped,
+      onMatch(key, _pin, entry, path) {
+        exact.set(key, {entry, path});
+        return true;
+      },
+    }));
+    if (exact.size) await writeModelFiles([...new Map([...exact.values()].map(({entry}) => [entry.id, entry])).values()]);
+  }
+
+  return [...pins.map(([key]) => {
+    const label = key.toUpperCase() + ' · ';
+    if (available.has(key)) return label + 'Already available · ' + available.get(key);
+    if (exact.has(key)) return label + 'Exact match saved · ' + exact.get(key).path;
+    return label + (issues.get(key) ?? 'Missing from remembered folder.');
+  }), ...skipped];
 }
 
 export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
@@ -51,9 +87,16 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     restore.type = 'button';
     restore.textContent = 'Restore read access';
     restore.hidden = true;
+    const rescan = document.createElement('button');
+    rescan.type = 'button';
+    rescan.textContent = 'Rescan folder';
+    rescan.hidden = true;
+    const scanResults = document.createElement('div');
+    scanResults.setAttribute('aria-live', 'polite');
     function showReadAccess(result) {
       access.textContent = 'Read access: ' + result;
       restore.hidden = result !== 'Permission needed';
+      rescan.hidden = result !== 'Granted';
     }
     void folderReadAccess(folder).then(showReadAccess);
     restore.onclick = async () => {
@@ -62,6 +105,28 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       showReadAccess(await folderReadAccess(folder, true));
       restore.disabled = false;
     };
+    rescan.onclick = () => void perform(async () => {
+      scanResults.textContent = 'Scanning remembered folder…';
+      const permission = await folderReadAccess(folder);
+      showReadAccess(permission);
+      if (permission !== 'Granted') {
+        scanResults.textContent = 'Read access is required to rescan this folder.';
+        return '';
+      }
+      try {
+        const results = await rescanSetup(folder, setup);
+        const lines = document.createElement('ul');
+        for (const result of results) {
+          const line = document.createElement('li');
+          line.textContent = result;
+          lines.append(line);
+        }
+        scanResults.replaceChildren(lines);
+      } catch (error) {
+        scanResults.textContent = 'Could not complete the model scan. ' + error.message;
+      }
+      return '';
+    });
     const open = document.createElement('a');
     open.href = target.href;
     open.target = '_blank';
@@ -98,7 +163,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       await refresh();
       return 'Folder forgotten.';
     });
-    row.append(heading, paths, name, access, open, label, change, forget, restore);
+    row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, scanResults);
     list.append(row);
   }
 

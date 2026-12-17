@@ -92,7 +92,8 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #spice-dialog, #knob-results-dialog, #model-folder-manager { width: min(38rem, 92vw); max-width: 92vw; max-height: 90vh; overflow: auto; }
 #spice-setup { min-inline-size: 0; border: var(--pa-border); }
 #model-folder-manager ul { list-style: none; padding: 0; }
-#model-folder-manager li { overflow-wrap: anywhere; border-bottom: var(--pa-border); padding-block: var(--pa-2); }
+#model-folder-manager > ul > li { overflow-wrap: anywhere; border-bottom: var(--pa-border); padding-block: var(--pa-2); }
+#model-folder-manager ul ul { margin-block: var(--pa-2); }
 #model-folder-manager label { display: block; margin-block: var(--pa-2); }
 #model-folder-manager li button + button { margin-inline-start: var(--pa-2); }
 #spice-setup details { margin-block: var(--pa-2); border-top: var(--pa-border); padding-top: var(--pa-2); }

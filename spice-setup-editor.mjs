@@ -5,7 +5,8 @@ import { endpointKey, property } from './document.mjs';
 import { mappedDevice, readModels } from './mapped-spice.mjs';
 import { listModelFiles, modelFileRecord, modelLibraryBackup, resolveModelFiles, restoreModelLibraryBackup,
   writeModelFiles, readModelFolder, writeModelFolder, readAutoRescan, writeAutoRescan } from './spice-model-library.mjs';
-import { AmbiguousZipModelError, downloadModelFile, isModelZip, MissingZipModelError, modelFileFromZip } from './spice-model-download.mjs';
+import { downloadModelFile, isModelZip, modelFileFromZip } from './spice-model-download.mjs';
+import { inspectPinnedModels, pinnedSource, readModelDirectory, validateModelPins } from './spice-pinned-model-scan.mjs';
 import { sweepDefaults } from './spice-sweep.mjs';
 
 const sourceFields = [
@@ -293,12 +294,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   }
 
   function open(value, setupKey) {
-    if (value?.version !== 1) throw new Error('Expected a version 1 simulation setup.');
-    if (value.modelPins !== undefined && (!value.modelPins || Array.isArray(value.modelPins) ||
-        typeof value.modelPins !== 'object' || Object.entries(value.modelPins).some(([key, id]) =>
-          !/^[a-z0-9_]+$/.test(key) || typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)))) {
-      throw new Error('Invalid model fingerprints in the simulation setup.');
-    }
+    validateModelPins(value);
     overrides.clear();
     rowMessages.clear();
     batchStatus.hidden = true;
@@ -346,9 +342,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   }
 
   function pinnedDownload(key, fingerprint) {
-    const source = setup.modelSources?.[key];
-    return source?.fingerprint === fingerprint && typeof source.filename === 'string' &&
-      source.filename.trim() && downloadSourceUrl(source.url) ? source : null;
+    return pinnedSource(setup, key, fingerprint);
   }
 
   function missingDownloads() {
@@ -667,28 +661,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   };
 
   async function scanModelFolder(handle, remember, isCurrent, keys) {
-    const files = [];
-    const skipped = [];
     batchStatus.hidden = false;
     batchStatus.textContent = 'Reading remembered folder…';
-
-    async function visit(item, path) {
-      if (!isCurrent()) return;
-      try {
-        if (item.kind === 'file') {
-          files.push({file: await item.getFile(), path});
-        } else {
-          for await (const child of item.values()) {
-            if (!isCurrent()) break;
-            await visit(child, path + '/' + child.name);
-          }
-        }
-      } catch {
-        skipped.push(path + ': could not read this item.');
-      }
-    }
-
-    await visit(handle, handle.name);
+    const {files, skipped} = await readModelDirectory(handle, isCurrent);
     if (!isCurrent()) return;
     if (!files.length && skipped.length) {
       showFolderStatus('Could not read files from the remembered folder. Use Choose model folder.');
@@ -814,68 +789,18 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
 
   async function attachLocalBatch(files, remember, isCurrent, skipped = [], keys) {
     const pins = Object.entries(setup.modelPins ?? {}).filter(([key]) => !keys || keys.has(key));
-    const archives = new Set(pins.map(([key, pin]) => pinnedDownload(key, pin))
-      .filter((source) => source?.archive === true).map(({filename}) => filename));
-    const matched = new Set();
-    const issues = new Map();
     batchStatus.hidden = false;
     batchStatus.textContent = 'Checking local model files…';
-
-    async function inspect(file, label, expectedName) {
-      const entry = await modelFileRecord(file.name, await file.text());
-      if (!isCurrent()) return false;
-      let found = false;
-      for (const [key, fingerprint] of pins) {
-        if (!entry.declarations.some((model) => model.key === key)) continue;
-        const archive = pinnedDownload(key, fingerprint);
-        if (expectedName && (archive?.archive !== true || archive.filename !== expectedName)) continue;
-        found = true;
-        if (entry.id !== fingerprint) {
-          issues.set(key, 'Fingerprint mismatch for ' + label + '.');
-          continue;
-        }
-        if (matched.has(key)) continue;
+    const candidates = pins.map(([key, pin]) => [key, pin, pinnedDownload(key, pin)]);
+    const {matched, issues} = await inspectPinnedModels(files, candidates, {
+      isCurrent, skipped, reportUnused: !keys,
+      async onMatch(key, fingerprint, entry) {
         await attachPinnedModel({key, fingerprint, entry}, remember, isCurrent);
-        if (!isCurrent()) return found;
+        if (!isCurrent()) return false;
         resolveLibrary();
-        if (models.get(key)?.file.id === fingerprint) matched.add(key);
-      }
-      return found;
-    }
-
-    for (const {file, path} of files) {
-      if (!isCurrent()) return;
-      try {
-        if (isModelZip(file)) {
-          let found = false;
-          let reported = false;
-          for (const filename of archives) {
-            if (!isCurrent()) return;
-            try {
-              const model = await modelFileFromZip(file, filename);
-              found = await inspect(model, path + ' (' + filename + ')', filename) || found;
-            } catch (error) {
-              if (error instanceof MissingZipModelError) continue;
-              skipped.push(path + ' (' + filename + '): ' + error.message);
-              reported = true;
-              if (error instanceof AmbiguousZipModelError) {
-                for (const [key, fingerprint] of pins) {
-                  const source = pinnedDownload(key, fingerprint);
-                  if (source?.archive === true && source.filename === filename) {
-                    issues.set(key, path + ': ' + error.message);
-                  }
-                }
-              }
-            }
-          }
-          if (!keys && !found && !reported) skipped.push(path + ': no matching pinned model was found in the ZIP.');
-        } else if (!await inspect(file, path) && !keys) {
-          skipped.push(path + ': no matching pinned model.');
-        }
-      } catch (error) {
-        skipped.push(path + ': ' + error.message);
-      }
-    }
+        return models.get(key)?.file.id === fingerprint;
+      },
+    });
     if (!isCurrent()) return;
     for (const [key, message] of issues) {
       const verified = models.get(key)?.file.id === setup.modelPins[key];
