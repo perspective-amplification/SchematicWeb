@@ -60,6 +60,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const restoreInput = byId('restore-spice-models');
   const backupStatus = byId('model-backup-status');
   const conflictsPanel = byId('local-model-conflicts');
+  const checklist = byId('model-checklist');
+  const checklistRows = byId('model-checklist-rows');
   const replaceFile = byId('replace-spice-model');
   let replaceId;
   let sessionFiles = [];
@@ -278,8 +280,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     overrides.clear();
     setup = {...value, wipers: value.wipers ?? {}, bindings: value.bindings ?? {}, probes: value.probes ?? {}};
     render();
+    resolveLibrary();
     void refreshLibrary();
-    onChange();
   }
 
   root.addEventListener('input', () => onChange());
@@ -307,6 +309,43 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       (missing.length ? ' Reattach model files for ' + missing.join(', ') + '.' : '');
   });
 
+  function renderModelChecklist() {
+    const pins = Object.entries(setup.modelPins ?? {});
+    checklist.hidden = pins.length === 0;
+    checklistRows.replaceChildren();
+    for (const [key, fingerprint] of pins) {
+      const file = models.get(key)?.file;
+      const alternatives = mismatches.get(key) ?? [];
+      const state = file ? (file.id === fingerprint ? 'Verified match' : 'Session override')
+        : alternatives.length ? 'Fingerprint mismatch' : 'Missing';
+      const row = document.createElement('li');
+      const heading = document.createElement('strong');
+      heading.textContent = key.toUpperCase() + ' · ' + state;
+      row.append(heading);
+      const filenames = file ? [file.filename] : alternatives.map(({file}) => file.filename);
+      if (filenames.length) row.append(' · ' + [...new Set(filenames)].join(', '));
+      if (state === 'Fingerprint mismatch' || state === 'Session override') {
+        const expected = document.createElement('div');
+        expected.textContent = 'Expected SHA-256 ' + fingerprint;
+        row.append(expected);
+      }
+      const source = setup.modelSources?.[key];
+      if (source?.fingerprint === fingerprint && typeof source.filename === 'string' &&
+          typeof source.url === 'string' && URL.canParse(source.url) && new URL(source.url).protocol === 'https:') {
+        const link = document.createElement('a');
+        link.href = source.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = source.archive === true ? 'Download ZIP' : 'Download ' + source.filename;
+        const download = document.createElement('div');
+        download.append(link);
+        if (source.archive === true) download.append(' and extract ' + source.filename);
+        row.append(download);
+      }
+      checklistRows.append(row);
+    }
+  }
+
   function resolveLibrary() {
     if (!setup) return;
     readBindings();
@@ -319,6 +358,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     mismatches = resolved.mismatches;
     models = resolved.resolved;
     conflicts = resolved.conflicts;
+    renderModelChecklist();
     renderBindings(parts, anchors(parts));
     conflictsPanel.replaceChildren();
     for (const [key, candidates] of conflicts) {

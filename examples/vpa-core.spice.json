@@ -162,8 +162,31 @@
   },
   "modelPins": {
     "mmbfj201": "6981cd5a66dcd919f01657c50585bc23eb8e41623611307232caa542fd092fd2",
-    "ss8050": "c829b0a08038171e0031cc70273f7f469c39aa9d472eb648910e3240bbc8c735",
     "ss8550": "c663079bb2e6a66c08ec4e33ad0c33b42995fd2ece04ac63c1066755f12391c2",
+    "ss8050": "c829b0a08038171e0031cc70273f7f469c39aa9d472eb648910e3240bbc8c735",
     "tl072": "74e89d558163615ac7a19f0c783101a6f8af77fb6d80bd3c20c6ab66426561cd"
+  },
+  "modelSources": {
+    "mmbfj201": {
+      "fingerprint": "6981cd5a66dcd919f01657c50585bc23eb8e41623611307232caa542fd092fd2",
+      "filename": "mmbfj201.lib",
+      "url": "https://www.onsemi.com/download/models/lib/mmbfj201.lib"
+    },
+    "ss8550": {
+      "fingerprint": "c663079bb2e6a66c08ec4e33ad0c33b42995fd2ece04ac63c1066755f12391c2",
+      "filename": "ss8550.lib",
+      "url": "https://www.onsemi.com/download/models/lib/ss8550.lib"
+    },
+    "ss8050": {
+      "fingerprint": "c829b0a08038171e0031cc70273f7f469c39aa9d472eb648910e3240bbc8c735",
+      "filename": "ss8050.lib",
+      "url": "https://www.onsemi.com/download/models/lib/ss8050.lib"
+    },
+    "tl072": {
+      "fingerprint": "74e89d558163615ac7a19f0c783101a6f8af77fb6d80bd3c20c6ab66426561cd",
+      "filename": "TL072.301",
+      "url": "https://www.ti.com/lit/zip/SLOJ067",
+      "archive": true
+    }
   }
 }

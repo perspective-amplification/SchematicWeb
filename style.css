@@ -105,6 +105,11 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #setup-sweep .sweep-detail-toggle input { width: auto; }
 #spice-setup .model-remember { display: flex; align-items: center; }
 #spice-setup .model-remember input { width: auto; }
+#model-checklist { font-size: var(--pa-text-sm); overflow-wrap: anywhere; }
+#model-checklist h3 { font-size: inherit; margin-block: var(--pa-2); }
+#model-checklist-rows { list-style: none; padding: 0; margin: 0; }
+#model-checklist-rows li { border-bottom: var(--pa-border); padding-block: var(--pa-2); }
+#model-checklist-rows a { color: inherit; text-decoration: underline; }
 #local-model-files { overflow-wrap: anywhere; }
 #local-model-files button { margin: var(--pa-1); }
 #spice-results .sweep-point, #knob-archive-results .sweep-point { cursor: pointer; }

@@ -16,6 +16,8 @@ The VPA Core setup pins the SHA-256 fingerprint of each of the four model files.
 
 ## Model files
 
+The pinned model checklist shows whether each file is missing, mismatched, verified or overridden for the session. Its manufacturer links are tied to the expected fingerprints. Download the files locally and attach them in Models and pin mappings.
+
 - onsemi [MMBFJ201](https://www.onsemi.com/download/models/lib/mmbfj201.lib), [SS8550](https://www.onsemi.com/download/models/lib/ss8550.lib) and [SS8050](https://www.onsemi.com/download/models/lib/ss8050.lib). Save the three `.lib` files.
 - [TI TL072 PSpice model](https://www.ti.com/lit/zip/SLOJ067). Extract `TL072.301` and select it with the three transistor files. This is a TL072 family macromodel for the fitted ST TL072CDT. Its header specifies ±15 V, so the 9 V single-supply results are a simulation comparison rather than a measured guarantee.
 
