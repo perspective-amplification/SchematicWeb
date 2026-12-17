@@ -4,7 +4,7 @@
 import { endpointKey, property } from './document.mjs';
 import { mappedDevice, readModels } from './mapped-spice.mjs';
 import { listModelFiles, modelFileRecord, modelLibraryBackup, resolveModelFiles, restoreModelLibraryBackup,
-  writeModelFiles } from './spice-model-library.mjs';
+  writeModelFiles, readModelFolder, writeModelFolder } from './spice-model-library.mjs';
 import { AmbiguousZipModelError, downloadModelFile, isModelZip, MissingZipModelError, modelFileFromZip } from './spice-model-download.mjs';
 import { sweepDefaults } from './spice-sweep.mjs';
 
@@ -68,6 +68,14 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const localBatch = byId('local-model-batch');
   const chooseFolder = byId('choose-model-folder');
   const localFolder = byId('local-model-folder');
+  const rememberedFolder = byId('remembered-model-folder');
+  const rememberFolder = byId('remember-model-folder');
+  const rescanFolder = byId('rescan-model-folder');
+  const forgetFolder = byId('forget-model-folder');
+  const folderStatus = byId('model-folder-status');
+  let folderHandle;
+  let folderLoading = false;
+  rememberedFolder.hidden = typeof window.showDirectoryPicker !== 'function';
   chooseFolder.hidden = !('webkitdirectory' in localFolder);
   const batchStatus = byId('local-model-batch-status');
   let modelDropTarget;
@@ -429,6 +437,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     checklist.hidden = pins.length === 0;
     downloadMissing.disabled = pendingImport || pendingLibrary || !missingDownloads().length;
     attachLocal.disabled = chooseFolder.disabled = pendingImport || pendingLibrary;
+    updateFolderControls();
     setModelDropTarget(null);
     checklistRows.replaceChildren();
     for (const [key, fingerprint] of pins) {
@@ -500,6 +509,117 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     localFolder.value = '';
     attachSelectedModels(files);
   };
+
+  function updateFolderControls() {
+    rememberFolder.disabled = rescanFolder.disabled = forgetFolder.disabled =
+      pendingImport || pendingLibrary || folderLoading;
+    rescanFolder.hidden = forgetFolder.hidden = !folderHandle;
+    rememberFolder.textContent = folderHandle ? 'Change remembered folder' : 'Remember model folder';
+  }
+
+  function showFolderStatus(message) {
+    folderStatus.textContent = message;
+    folderStatus.hidden = !message;
+  }
+
+  async function loadModelFolder() {
+    folderLoading = true;
+    updateFolderControls();
+    try {
+      folderHandle = await readModelFolder();
+      if (folderHandle) showFolderStatus('Remembered folder: ' + folderHandle.name);
+    } catch {
+      showFolderStatus('Could not load a remembered folder. Use Choose model folder.');
+    } finally {
+      folderLoading = false;
+      updateFolderControls();
+    }
+  }
+
+  if (!rememberedFolder.hidden) void loadModelFolder();
+
+  rememberFolder.onclick = () => void withPinnedImport(async (remember, isCurrent) => {
+    let handle;
+    try {
+      handle = await window.showDirectoryPicker({mode: 'read', id: 'schematicweb-models'});
+    } catch (error) {
+      if (isCurrent() && error.name !== 'AbortError') showFolderStatus('Could not open the folder. Use Choose model folder.');
+      return;
+    }
+    if (!isCurrent()) return;
+    try {
+      await writeModelFolder(handle);
+      folderHandle = handle;
+      showFolderStatus('Remembered folder: ' + handle.name);
+    } catch {
+      showFolderStatus('Could not remember the selected folder. Use Choose model folder to scan it again.');
+    }
+    if (isCurrent()) await scanModelFolder(handle, remember, isCurrent);
+  });
+
+  rescanFolder.onclick = () => void withPinnedImport(async (remember, isCurrent) => {
+    const handle = folderHandle;
+    let permission;
+    try {
+      permission = await handle.requestPermission({mode: 'read'});
+    } catch {
+      // Keep the existing verified models and allow another attempt or the picker.
+    }
+    if (!isCurrent()) return;
+    if (permission !== 'granted') {
+      showFolderStatus('Folder access is unavailable. Use Choose model folder or try Rescan model folder again.');
+      return;
+    }
+    showFolderStatus('Remembered folder: ' + handle.name);
+    await scanModelFolder(handle, remember, isCurrent);
+  });
+
+  forgetFolder.onclick = async () => {
+    folderLoading = true;
+    updateFolderControls();
+    try {
+      await writeModelFolder(null);
+      folderHandle = undefined;
+      showFolderStatus('');
+    } catch {
+      showFolderStatus('Could not forget the model folder. Try again.');
+    } finally {
+      folderLoading = false;
+      updateFolderControls();
+    }
+  };
+
+  async function scanModelFolder(handle, remember, isCurrent) {
+    const files = [];
+    const skipped = [];
+    batchStatus.hidden = false;
+    batchStatus.textContent = 'Reading remembered folder…';
+
+    async function visit(item, path) {
+      if (!isCurrent()) return;
+      try {
+        if (item.kind === 'file') {
+          files.push({file: await item.getFile(), path});
+        } else {
+          for await (const child of item.values()) {
+            if (!isCurrent()) break;
+            await visit(child, path + '/' + child.name);
+          }
+        }
+      } catch {
+        skipped.push(path + ': could not read this item.');
+      }
+    }
+
+    await visit(handle, handle.name);
+    if (!isCurrent()) return;
+    if (!files.length && skipped.length) {
+      showFolderStatus('Could not read files from the remembered folder. Use Choose model folder.');
+    } else if (!files.length) {
+      skipped.push('No files found in the remembered folder.');
+    }
+    await attachLocalBatch(files, remember, isCurrent, skipped);
+  }
 
   function setModelDropTarget(target) {
     if (modelDropTarget === target) return;

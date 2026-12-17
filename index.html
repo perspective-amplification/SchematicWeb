@@ -265,6 +265,12 @@
             <button id="download-missing-models" type="button">Download and attach missing models</button>
             <button id="attach-local-models" type="button">Attach local files and ZIPs</button>
             <button id="choose-model-folder" type="button" hidden>Choose model folder</button>
+            <div id="remembered-model-folder" hidden>
+              <button id="remember-model-folder" type="button">Remember model folder</button>
+              <button id="rescan-model-folder" type="button" hidden>Rescan model folder</button>
+              <button id="forget-model-folder" type="button" hidden>Forget model folder</button>
+              <p id="model-folder-status" role="status" hidden></p>
+            </div>
             <input id="local-model-batch" type="file" multiple hidden>
             <input id="local-model-folder" type="file" webkitdirectory multiple hidden>
             <p id="local-model-batch-status" role="status" hidden></p>

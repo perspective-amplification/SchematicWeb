@@ -5,19 +5,22 @@ import { readModels } from './mapped-spice.mjs';
 
 function openLibrary() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('schematicweb-spice-models', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('files', {keyPath: 'id'});
+    const request = indexedDB.open('schematicweb-spice-models', 2);
+    request.onupgradeneeded = ({oldVersion}) => {
+      if (oldVersion < 1) request.result.createObjectStore('files', {keyPath: 'id'});
+      request.result.createObjectStore('preferences');
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-async function transaction(mode, operation) {
+async function transaction(mode, operation, store = 'files') {
   const db = await openLibrary();
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction('files', mode);
-      const request = operation(tx.objectStore('files'));
+      const tx = db.transaction(store, mode);
+      const request = operation(tx.objectStore(store));
       tx.oncomplete = () => resolve(request?.result);
       tx.onabort = () => reject(tx.error || new Error('Model library transaction aborted.'));
     });
@@ -34,6 +37,12 @@ export function writeModelFiles(files, removeId) {
     for (const file of files) store.put(file);
   });
 }
+
+export const readModelFolder = () =>
+  transaction('readonly', (store) => store.get('model-folder'), 'preferences');
+
+export const writeModelFolder = (handle) => transaction('readwrite', (store) => handle
+  ? store.put(handle, 'model-folder') : store.delete('model-folder'), 'preferences');
 
 const backupFormat = 'schematicweb-spice-model-library';
 
