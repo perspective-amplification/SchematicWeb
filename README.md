@@ -6,6 +6,8 @@ Create a drawing from a blank grid, place and transform symbols, draw and reshap
 
 **SPICE export** can save supported AC and DC netlists or run them locally with ngspice WebAssembly. The simulator loads on demand, so opening and editing drawings does not load the engine.
 
+[Explore the verified VPA Core knob sweep](https://perspective-amplification.github.io/SchematicWeb/?results=examples%2Fvpa-core.knob-results.json). The saved results open directly in the browser, with shareable waveform selections and CSV downloads.
+
 Use **Manage symbols** to import custom SVG artwork with optional Qt sidecar metadata, export symbol files, or back up and restore the writable library. Drawings embed the definitions they use.
 
 ## Link to a hosted schematic

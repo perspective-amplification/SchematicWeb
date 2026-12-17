@@ -76,3 +76,7 @@ The flattening indicator flags a trace that spends at least 12% of a cycle withi
 In desktop ngspice, rail current rose from 6.029 to 7.015 to 11.285 mA as VR1 moved from 10% to 50% to 90%. The corresponding OUT DC bias was 4.773, 4.894 and 4.524 V. None of the nine curves crossed 1 dB below its own low-level gain within this range. THD can exceed 100% when the measured harmonics together exceed the output fundamental.
 
 Chrome and Firefox reproduced the DC bias and flattening brackets for all nine settings. At VR1/VR2 settings of 10%/90%, 50%/50% and 90%/50%, the largest browser-to-desktop differences across the sweeps were 0.037 dB of gain compression and 0.26 percentage points of THD. With the maximum timestep reduced to 2.5 µs, selected output traces around the transitions agreed to within 3.3 mV.
+
+### Open the verified sweep
+
+[Open the VPA Core sweep on GitHub Pages](https://perspective-amplification.github.io/SchematicWeb/?results=examples%2Fvpa-core.knob-results.json). The hosted archive contains the original 138 points, including 21 refinement points. The archive is 9.2 MB and has SHA-256 `e4366e1555dddc2b7b0077d9277450517950ea2454b1bcf3f0bcffa7a1476f62`. Use **Copy link to this view** after selecting overlays and a waveform to share that exact selection.

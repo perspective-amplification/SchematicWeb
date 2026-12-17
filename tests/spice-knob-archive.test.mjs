@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { hostedResultsUrl, sharedKnobView, shareKnobUrl } from '../spice-knob-share.mjs';
 import { readKnobResults, saveKnobResults } from '../spice-knob-archive.mjs';
 
 const metadata = {
@@ -41,4 +42,23 @@ test('knob archive rejects incompatible versions, missing settings and incomplet
   assert.throws(() => readKnobResults(JSON.stringify({...saved, groups: saved.groups.slice(1)})), /all nine/);
   saved.groups[0].waveforms[1].output.pop();
   assert.throws(() => readKnobResults(JSON.stringify(saved)), /Invalid waveform/);
+});
+
+test('hosted sweep link preserves the selected waveform and overlays', () => {
+  const app = 'https://example.org/SchematicWeb/index.html?file=other';
+  const archive = readKnobResults(saveKnobResults(metadata, fixture(), view));
+  const results = hostedResultsUrl('examples/vpa-core.knob-results.json', app);
+  const link = new URL(shareKnobUrl(app, results, view));
+  assert.equal(link.searchParams.get('results'), 'examples/vpa-core.knob-results.json');
+  assert.equal(link.searchParams.has('file'), false);
+  assert.deepEqual(sharedKnobView(link.searchParams, archive), view);
+  assert.deepEqual(sharedKnobView(new URLSearchParams('view=2:1:'), archive).visible, []);
+  assert.throws(() => sharedKnobView(new URLSearchParams('view=2:100:4'), archive), /outside this sweep/);
+});
+
+test('hosted sweep links stay on the same application path', () => {
+  const app = 'https://example.org/SchematicWeb/';
+  for (const path of ['https://other.example/a.knob-results.json', '../a.knob-results.json', 'examples/setup.json']) {
+    assert.throws(() => hostedResultsUrl(path, app), /from this SchematicWeb site/);
+  }
 });

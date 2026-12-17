@@ -14,7 +14,7 @@ function bracketLabel(bracket) {
   return bracket.lower === null ? '≤ ' + bracket.upper : bracket.lower + '–' + bracket.upper;
 }
 
-export function showKnobResults(container, groups, { metadata, saveCsv, saveResults, view }) {
+export function showKnobResults(container, groups, { metadata, saveCsv, saveResults, view, shareLink }) {
   const cases = groups.map((group, index) => ({
     ...group, ...knobSummary(group.waveforms), colour: colours[index],
   }));
@@ -66,7 +66,30 @@ export function showKnobResults(container, groups, { metadata, saveCsv, saveResu
   save.type = 'button';
   save.id = 'save-knob-results';
   save.textContent = 'Save sweep results';
-  save.onclick = () => saveResults({visible: [...visible], caseIndex, pointIndex});
+  const selection = () => ({visible: [...visible].sort((a, b) => a - b), caseIndex, pointIndex});
+  save.onclick = () => saveResults(selection());
+  const share = document.createElement('button');
+  share.type = 'button';
+  share.id = 'copy-knob-view-link';
+  share.textContent = 'Copy link to this view';
+  const sharedUrl = document.createElement('input');
+  sharedUrl.type = 'url';
+  sharedUrl.readOnly = true;
+  sharedUrl.hidden = true;
+  sharedUrl.setAttribute('aria-label', 'Link to this view');
+  const shareStatus = document.createElement('span');
+  shareStatus.setAttribute('role', 'status');
+  share.onclick = async () => {
+    sharedUrl.value = shareLink(selection());
+    sharedUrl.hidden = false;
+    try {
+      await navigator.clipboard.writeText(sharedUrl.value);
+      shareStatus.textContent = 'Link copied.';
+    } catch {
+      sharedUrl.select();
+      shareStatus.textContent = 'Link selected for copying.';
+    }
+  };
   const waveformDownload = document.createElement('button');
   waveformDownload.type = 'button';
   waveformDownload.id = 'save-knob-waveform';
@@ -147,6 +170,7 @@ export function showKnobResults(container, groups, { metadata, saveCsv, saveResu
   tableArea.className = 'knob-table';
   tableArea.append(table);
   container.replaceChildren(run, summary, save, comparison, tableArea, plots, picks, waveformDownload, waveform);
+  if (shareLink) comparison.after(share, sharedUrl, shareStatus);
   updatePlots();
   inspect(caseIndex, pointIndex);
 }

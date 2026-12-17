@@ -10,6 +10,7 @@ import { defaultAppearance } from './hand-drawn.mjs';
 import { transientReferenceKey } from './spice-transient.mjs';
 import { knobCases, refineBracket } from './spice-knob-sweep.mjs';
 import { knobResultsMaxBytes, readKnobResults, saveKnobResults } from './spice-knob-archive.mjs';
+import { fetchHostedResults, hostedResultsUrl, sharedKnobView, shareKnobUrl } from './spice-knob-share.mjs';
 import { showKnobResults } from './spice-knob-results.mjs';
 import { sweepLevels } from './spice-sweep.mjs';
 import { showSweepResults } from './spice-sweep-results.mjs';
@@ -906,10 +907,11 @@ function runSpice(decks, mode, levels = []) {
   }, levels.length ? 'Sweep complete · ' + decks.length + ' points.' : 'Simulation complete.');
 }
 
-function displayKnobResults(container, metadata, groups, view) {
+function displayKnobResults(container, metadata, groups, view, hostedUrl) {
   const stem = metadata.drawing.replace(/\.schematic$/i, '').replace(/[<>:"/\\|?*]/g, '-');
   showKnobResults(container, groups, {
     metadata, view,
+    shareLink: hostedUrl ? (selection) => shareKnobUrl(location.href, hostedUrl, selection) : undefined,
     saveCsv: (csv, suffix) => download(csv, 'text/csv', stem + '-' + suffix + '.csv'),
     saveResults: (selection) =>
       download(saveKnobResults(metadata, groups, selection), 'application/json', stem + '.knob-results.json'),
@@ -919,11 +921,13 @@ function displayKnobResults(container, metadata, groups, view) {
 const knobResultsDialog = byId('knob-results-dialog');
 byId('open-knob-results').onclick = () => knobResultsDialog.showModal();
 let knobResultsRequest = 0;
+let hostedResultsRequest;
 byId('knob-results-file').onchange = async (event) => {
   const file = event.target.files[0];
   event.target.value = '';
   if (!file) return;
   const ticket = ++knobResultsRequest;
+  hostedResultsRequest?.abort();
   const status = byId('knob-results-status');
   try {
     if (file.size > knobResultsMaxBytes) throw new Error('The results file exceeds 24 MiB.');
@@ -936,7 +940,46 @@ byId('knob-results-file').onchange = async (event) => {
     if (ticket === knobResultsRequest) status.textContent = 'Could not open results. ' + error.message;
   }
 };
-knobResultsDialog.addEventListener('close', () => ++knobResultsRequest);
+knobResultsDialog.addEventListener('close', () => {
+  ++knobResultsRequest;
+  hostedResultsRequest?.abort();
+});
+
+async function openLinkedKnobResults() {
+  const params = new URL(location.href).searchParams;
+  const path = params.get('results');
+  if (path === null) return false;
+  const ticket = ++knobResultsRequest;
+  const request = new AbortController();
+  hostedResultsRequest = request;
+  const status = byId('knob-results-status');
+  knobResultsDialog.showModal();
+  status.textContent = 'Loading sweep results…';
+  try {
+    const url = hostedResultsUrl(path, location.href);
+    const text = await fetchHostedResults(url, {
+      signal: request.signal, byteLimit: knobResultsMaxBytes,
+      progress: (bytes) => {
+        if (ticket === knobResultsRequest) {
+          status.textContent = 'Loading sweep results… ' + (bytes / 1e6).toFixed(1) + ' MB';
+        }
+      },
+    });
+    if (ticket !== knobResultsRequest) return true;
+    const archive = readKnobResults(text);
+    const view = sharedKnobView(params, archive);
+    displayKnobResults(byId('knob-archive-results'), archive.metadata, archive.groups, view, url);
+    const count = archive.groups.reduce((total, group) => total + group.waveforms.length, 0);
+    status.textContent = 'Opened hosted sweep · ' + count + ' amplitude points.';
+  } catch (error) {
+    if (ticket === knobResultsRequest) status.textContent = 'Could not open results. ' + error.message;
+  }
+  return true;
+}
+
+async function openLinkedContent() {
+  if (!await openLinkedKnobResults()) openLinkedProject();
+}
 
 function runKnobSweep(groups, metadata) {
   const transientJob = (group, peak, coarseLast = false) => ({
@@ -1515,7 +1558,7 @@ try {
           draftStatus('Recovery draft discarded.');
         });
         recovery.close();
-        openLinkedProject();
+        void openLinkedContent();
       } catch {
         draftStatus('Unable to discard the stored draft.', true);
         recovery.close();
@@ -1559,4 +1602,4 @@ function openLinkedProject() {
   }, name);
 }
 
-if (!recovery.open) openLinkedProject();
+if (!recovery.open) void openLinkedContent();
