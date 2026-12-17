@@ -62,7 +62,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const conflictsPanel = byId('local-model-conflicts');
   const replaceFile = byId('replace-spice-model');
   let replaceId;
-  let sessionTexts = [];
+  let sessionFiles = [];
+  let mismatches = new Map();
+  const overrides = new Map();
   let savedFiles = [];
   let models = new Map();
   let conflicts = new Map();
@@ -268,6 +270,12 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
 
   function open(value) {
     if (value?.version !== 1) throw new Error('Expected a version 1 simulation setup.');
+    if (value.modelPins !== undefined && (!value.modelPins || Array.isArray(value.modelPins) ||
+        typeof value.modelPins !== 'object' || Object.entries(value.modelPins).some(([key, id]) =>
+          !/^[a-z0-9_]+$/.test(key) || typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)))) {
+      throw new Error('Invalid model fingerprints in the simulation setup.');
+    }
+    overrides.clear();
     setup = {...value, wipers: value.wipers ?? {}, bindings: value.bindings ?? {}, probes: value.probes ?? {}};
     render();
     void refreshLibrary();
@@ -307,7 +315,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       const model = setup.bindings[ref]?.model;
       return device && model ? [[model.toLowerCase(), device.type]] : [];
     }));
-    const resolved = resolveModelFiles(savedFiles, sessionTexts, preferences, types);
+    const resolved = resolveModelFiles(savedFiles, sessionFiles, preferences, types, setup.modelPins, overrides);
+    mismatches = resolved.mismatches;
     models = resolved.resolved;
     conflicts = resolved.conflicts;
     renderBindings(parts, anchors(parts));
@@ -321,6 +330,16 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
         resolveLibrary();
       };
       conflictsPanel.append(labelled('Multiple saved versions of ' + key, select));
+    }
+    for (const [key, candidates] of mismatches) {
+      const select = selectOptions('Use an alternative for this session', candidates.map(({file}) =>
+        [file.filename + ' · ' + file.id.slice(0, 8), file.id]));
+      select.onchange = () => {
+        if (!select.value) return;
+        overrides.set(key, select.value);
+        resolveLibrary();
+      };
+      conflictsPanel.append(labelled('Fingerprint mismatch for ' + key + ' · expected ' + setup.modelPins[key].slice(0, 8), select));
     }
     onChange();
   }
@@ -417,13 +436,13 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       const texts = await Promise.all(files.map((file) => file.text()));
       if (ticket !== modelRequest) return;
       const imported = readModels(texts);
+      const entries = await Promise.all(files.map((file, i) => modelFileRecord(file.name, texts[i])));
       if (remember) {
         try {
-          const entries = await Promise.all(files.map((file, i) => modelFileRecord(file.name, texts[i])));
           if (ticket !== modelRequest) return;
           await writeModelFiles(entries);
           if (ticket !== modelRequest) return;
-          sessionTexts = [];
+          sessionFiles = [];
           for (const entry of entries) {
             for (const {key} of entry.declarations) preferences.set(key, entry.id);
           }
@@ -435,7 +454,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
           libraryStatus.textContent = 'Could not save model files. The attachments are available for this session.';
         }
       }
-      sessionTexts = texts;
+      sessionFiles = entries;
       resolveLibrary();
       status.textContent = 'Imported ' + [...imported.keys()].join(', ') + '.';
     } finally {
@@ -452,6 +471,17 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     open({version: 1});
     status.textContent = 'New simulation setup.';
   });
+  byId('pin-spice-models').onclick = editorAction(() => {
+    read();
+    const keys = [...new Set(Object.values(setup.bindings).map(({model}) => model.toLowerCase()).filter(Boolean))];
+    if (!keys.length || keys.some((key) => !models.has(key))) {
+      throw new Error('Resolve every assigned model before updating fingerprints.');
+    }
+    setup.modelPins = Object.fromEntries(keys.map((key) => [key, models.get(key).file.id]));
+    overrides.clear();
+    resolveLibrary();
+    status.textContent = 'Updated model fingerprints. Save setup to keep them.';
+  });
   byId('setup-save').onclick = editorAction(() => {
     read();
     const name = getSourceName().replace(/(?:\.schematic)?$/i, '.spice.json');
@@ -466,7 +496,10 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       const unresolved = [...new Set(Object.values(setup.bindings).map(({model}) => model)
         .filter((model) => model && !models.has(model.toLowerCase())))];
       return {
-        missing: unresolved.filter((model) => !conflicts.has(model.toLowerCase())),
+        missing: unresolved.filter((model) => !conflicts.has(model.toLowerCase()) && !mismatches.has(model.toLowerCase())),
+        mismatch: unresolved.filter((model) => mismatches.has(model.toLowerCase())),
+        overridden: Object.entries(setup.modelPins ?? {}).filter(([key, pin]) =>
+          models.has(key) && models.get(key).file.id !== pin).map(([key]) => key),
         ambiguous: unresolved.filter((model) => conflicts.has(model.toLowerCase())),
       };
     },
@@ -489,15 +522,21 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       setup = undefined;
       models = new Map();
       conflicts = new Map();
-      sessionTexts = [];
+      sessionFiles = [];
+      mismatches = new Map();
+      overrides.clear();
       preferences.clear();
       ++libraryRequest;
       pendingLibrary = false;
       status.textContent = '';
     },
-    current() {
+    current({preflight = false} = {}) {
       if (pendingImport || pendingLibrary) throw new Error('Loading local models…');
       read();
+      if (!preflight) {
+        const {mismatch} = this.modelReadiness();
+        if (mismatch.length) throw new Error('Fingerprint mismatch for ' + mismatch.join(', ') + '.');
+      }
       return {setup, modelTexts: [...models.values()].map(({lines}) => lines.join('\n'))};
     },
   };

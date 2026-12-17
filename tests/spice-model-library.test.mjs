@@ -16,7 +16,7 @@ test('saved models resolve by type and require an explicit choice for differing 
   assert.equal(ambiguous.resolved.size, 0);
   assert.deepEqual(ambiguous.conflicts.get('qtest').map(({file}) => file.filename), ['first.lib', 'second.lib']);
   assert.equal(resolveModelFiles(both, [], new Map([['qtest', b.id]]), types).resolved.get('qtest').file.id, b.id);
-  const override = resolveModelFiles(both, [a.text], new Map(), types);
+  const override = resolveModelFiles(both, [a], new Map(), types);
   assert.match(override.resolved.get('qtest').lines[0], /BF=100/);
   assert.equal(override.conflicts.size, 0);
   assert.equal((await make('copy.lib', a.text)).id, a.id);
@@ -32,4 +32,18 @@ test('model backup preserves text, deduplicates fingerprints and rejects any dam
   await assert.rejects(readModelLibraryBackup(JSON.stringify(altered)), /Fingerprint mismatch for second.lib/);
   altered.version = 2;
   await assert.rejects(readModelLibraryBackup(JSON.stringify(altered)), /version 1/);
+});
+
+test('a pinned fingerprint wins over preferences and mismatches require a session override', async () => {
+  const exact = await modelFileRecord('verified.lib', '.model QTest NPN(BF=100)');
+  const other = await modelFileRecord('new.lib', '.model QTest NPN(BF=200)');
+  const types = new Map([['qtest', 'npn']]);
+  const pins = {qtest: exact.id};
+  const preference = new Map([['qtest', other.id]]);
+  assert.equal(resolveModelFiles([exact], [other], preference, types, pins).resolved.get('qtest').file.id, exact.id);
+  const different = resolveModelFiles([other], [], preference, types, pins);
+  assert.equal(different.resolved.size, 0);
+  assert.equal(different.mismatches.get('qtest')[0].file.id, other.id);
+  const overridden = resolveModelFiles([other], [], preference, types, pins, preference);
+  assert.equal(overridden.resolved.get('qtest').file.id, other.id);
 });

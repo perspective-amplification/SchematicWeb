@@ -1594,18 +1594,21 @@ function updateLinkedSetup() {
   run.disabled = active;
   if (!active) return;
   try {
-    const {setup, modelTexts} = spiceSetupEditor.current();
+    const {setup, modelTexts} = spiceSetupEditor.current({preflight: true});
     validateSetupTerminals(doc, setup);
-    const {missing, ambiguous} = spiceSetupEditor.modelReadiness();
-    if (missing.length || ambiguous.length) {
+    const {missing, ambiguous, mismatch, overridden} = spiceSetupEditor.modelReadiness();
+    if (missing.length || ambiguous.length || mismatch.length) {
       status.textContent = [
         missing.length ? 'Attach local model files for ' + missing.join(', ') + '.' : '',
         ambiguous.length ? 'Choose a saved model file for ' + ambiguous.join(', ') + '.' : '',
+        mismatch.length ? 'Fingerprint mismatch for ' + mismatch.join(', ') + '. Attach the verified file or choose an alternative.' : '',
       ].filter(Boolean).join(' ');
       return;
     }
     exportMappedSpice(doc, setup, modelTexts, 'dc');
-    status.textContent = 'Drawing and model bindings ready. Choose Run in browser.';
+    status.textContent = overridden.length ?
+      'Using an unverified version of ' + overridden.join(', ') + ' for this session.' :
+      'Drawing and model bindings ready. Choose Run in browser.';
     run.disabled = false;
   } catch (error) {
     status.textContent = error.message;

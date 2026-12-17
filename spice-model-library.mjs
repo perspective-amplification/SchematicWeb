@@ -87,29 +87,31 @@ export async function modelFileRecord(filename, text) {
   return {id, filename, text, declarations: [...readModels([text]).values()].map(({key, type}) => ({key, type}))};
 }
 
-export function resolveModelFiles(saved, session, preferences, types) {
+export function resolveModelFiles(saved, session, preferences, types, pins = {}, overrides = new Map()) {
   const candidates = new Map();
-  const attached = new Map();
-  for (const file of saved) {
+  for (const file of [...saved, ...session]) {
     for (const [key, model] of readModels([file.text])) {
       if (types.has(key) && types.get(key) !== model.type) continue;
-      if (!candidates.has(key)) candidates.set(key, []);
-      candidates.get(key).push({...model, file});
+      if (!candidates.has(key)) candidates.set(key, new Map());
+      candidates.get(key).set(file.id, {...model, file});
     }
   }
-  for (const text of session) {
-    for (const [key, model] of readModels([text])) {
-      if (!types.has(key) || types.get(key) === model.type) attached.set(key, model);
-    }
-  }
-  const resolved = new Map(attached);
+  const resolved = new Map();
   const conflicts = new Map();
-  for (const [key, items] of candidates) {
-    if (resolved.has(key)) continue;
-    const selected = items.find(({file}) => file.id === preferences.get(key));
+  const mismatches = new Map();
+  for (const [key, versions] of candidates) {
+    const items = [...versions.values()];
+    const pin = Object.hasOwn(pins, key) ? pins[key] : undefined;
+    if (pin) {
+      const selected = versions.get(pin) ?? versions.get(overrides.get(key));
+      if (selected) resolved.set(key, selected);
+      else mismatches.set(key, items);
+      continue;
+    }
+    const selected = versions.get(preferences.get(key)) ?? items.find(({file}) => session.includes(file));
     const unique = [...new Map(items.map((item) => [item.lines.join('\n'), item])).values()];
     if (selected || unique.length === 1) resolved.set(key, selected || unique[0]);
     else conflicts.set(key, unique);
   }
-  return {resolved, conflicts};
+  return {resolved, conflicts, mismatches};
 }
