@@ -63,6 +63,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const conflictsPanel = byId('local-model-conflicts');
   const checklist = byId('model-checklist');
   const checklistRows = byId('model-checklist-rows');
+  const downloadMissing = byId('download-missing-models');
   const replaceFile = byId('replace-spice-model');
   let replaceId;
   let sessionFiles = [];
@@ -318,6 +319,23 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     return url.protocol === 'https:' && !url.username && !url.password ? url : null;
   }
 
+  function pinnedDownload(key, fingerprint) {
+    const source = setup.modelSources?.[key];
+    return source?.fingerprint === fingerprint && typeof source.filename === 'string' &&
+      source.filename.trim() && downloadSourceUrl(source.url) ? source : null;
+  }
+
+  function missingDownloads() {
+    return Object.entries(setup.modelPins ?? {}).flatMap(([key, fingerprint]) => {
+      const source = pinnedDownload(key, fingerprint);
+      return source && !models.has(key) ? [{key, fingerprint, source}] : [];
+    });
+  }
+
+  downloadMissing.onclick = () => {
+    if (setup && !pendingLibrary) void attachPinnedModels(missingDownloads());
+  };
+
   function modelDownloadSource(key, fingerprint, canAttach) {
     const container = document.createElement('div');
     const download = document.createElement('div');
@@ -350,10 +368,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
         download.textContent = 'Download link inactive because the fingerprint changed. Review and apply the source for this pin.';
         return;
       }
-      const href = downloadSourceUrl(source.url);
-      if (!href || !filename.value.trim()) return;
+      if (!pinnedDownload(key, fingerprint)) return;
       const link = document.createElement('a');
-      link.href = href.href;
+      link.href = source.url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.textContent = archive.checked ? 'Download ZIP' : 'Download ' + filename.value;
@@ -363,8 +380,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
         const attach = document.createElement('button');
         attach.type = 'button';
         attach.textContent = 'Download and attach';
-        attach.disabled = pendingImport;
-        attach.onclick = () => void attachPinnedModel(key, fingerprint, null, source);
+        attach.disabled = pendingImport || pendingLibrary;
+        attach.onclick = () => void attachPinnedModels([{key, fingerprint, source}]);
         download.append(' ', attach);
       }
     }
@@ -402,6 +419,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   function renderModelChecklist() {
     const pins = Object.entries(setup.modelPins ?? {});
     checklist.hidden = pins.length === 0;
+    downloadMissing.disabled = pendingImport || pendingLibrary || !missingDownloads().length;
     checklistRows.replaceChildren();
     for (const [key, fingerprint] of pins) {
       const file = models.get(key)?.file;
@@ -431,9 +449,10 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       picker.onchange = () => {
         const selected = picker.files[0];
         picker.value = '';
-        if (selected) void attachPinnedModel(key, fingerprint, selected);
+        if (selected) void attachPinnedModels([{key, fingerprint, file: selected}]);
       };
-      const message = rowMessages.get(key);
+      const message = rowMessages.get(key) ?? (!file && !pinnedDownload(key, fingerprint)
+        ? 'Manual attachment required. No download link for this pin.' : '');
       row.append(action, picker);
       if (message) {
         const feedback = document.createElement('div');
@@ -452,14 +471,29 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     }));
   }
 
-  async function attachPinnedModel(key, fingerprint, file, source) {
-    if (pendingImport || setup?.modelPins?.[key] !== fingerprint) return;
+  async function attachPinnedModels(requests) {
+    if (pendingImport || !requests.length) return;
     const targetSetup = setup;
     const ticket = ++modelRequest;
     const remember = byId('remember-spice-models').checked;
-    const isCurrent = () => ticket === modelRequest && setup === targetSetup &&
-      setup.modelPins?.[key] === fingerprint;
+    const isCurrent = () => ticket === modelRequest && setup === targetSetup;
     pendingImport = modelFiles.disabled = true;
+    try {
+      for (const request of requests) {
+        if (!isCurrent()) break;
+        await attachPinnedModel(request, remember, isCurrent);
+        if (isCurrent()) resolveLibrary();
+      }
+    } finally {
+      if (ticket === modelRequest) {
+        pendingImport = modelFiles.disabled = false;
+        resolveLibrary();
+      }
+    }
+  }
+
+  async function attachPinnedModel({key, fingerprint, file, source}, remember, isCurrent) {
+    if (setup.modelPins?.[key] !== fingerprint || (source && models.has(key))) return;
     rowMessages.set(key, source ? 'Downloading ' + source.filename + '…' : 'Checking ' + file.name + '…');
     renderModelChecklist();
     onChange();
@@ -495,12 +529,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       }
       sessionFiles = [...sessionFiles.filter(({modelKey}) => modelKey !== key), {...entry, modelKey: key}];
     } catch (error) {
-      if (isCurrent()) rowMessages.set(key, error.message + (source ? ' Use Attach to select a local file.' : ''));
-    } finally {
-      if (ticket === modelRequest) {
-        pendingImport = modelFiles.disabled = false;
-        resolveLibrary();
-      }
+      if (isCurrent()) rowMessages.set(key, error.message + (source ? ' Select the exact file from this row.' : ''));
     }
   }
 
@@ -542,6 +571,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   async function refreshLibrary() {
     const ticket = ++libraryRequest;
     pendingLibrary = true;
+    if (setup) renderModelChecklist();
     try {
       const files = await listModelFiles();
       if (ticket !== libraryRequest) return;
