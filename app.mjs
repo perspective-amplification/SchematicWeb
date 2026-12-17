@@ -731,7 +731,7 @@ const spiceDialog = byId('spice-dialog');
 const spiceAnalysis = byId('spice-analysis');
 let linkedSetup;
 const setupModes = ['setup-dc', 'setup-ac', 'setup-tran', 'setup-sweep', 'setup-knobs'];
-setupModelFolderManager(byId('open-model-folder-manager'), byId('model-folder-manager'));
+setupModelFolderManager(byId('open-model-folder-manager'), byId('model-folder-manager'), linkedSetupAsset);
 const spiceSetupEditor = setupSpiceEditor(byId('spice-setup'), {
   getDocument: () => doc, getSourceName: () => sourceName, download, onChange: updateLinkedSetup,
 });

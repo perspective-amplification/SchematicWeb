@@ -3,14 +3,37 @@
 
 import { listModelFolders, writeAutoRescan, writeModelFolder } from './spice-model-library.mjs';
 
-export function setupModelFolderManager(button, dialog) {
+async function folderReadAccess(folder) {
+  try {
+    const permission = await folder.queryPermission({mode: 'read'});
+    if (permission === 'granted') return 'Granted';
+    if (permission === 'prompt') return 'Permission needed';
+  } catch {
+    // Saved handles may no longer be readable.
+  }
+  return 'Unavailable';
+}
+
+export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   button.hidden = typeof window.showDirectoryPicker !== 'function';
   const list = dialog.querySelector('ul');
   const status = dialog.querySelector('[role=status]');
   let busy = false;
 
   function addRow({setupKey, folder, autoRescan}) {
-    const [drawing, setup] = JSON.parse(setupKey).map((url) => new URL(url));
+    let drawing, setup;
+    try {
+      const [drawingUrl, setupUrl] = JSON.parse(setupKey);
+      if (typeof drawingUrl !== 'string' || typeof setupUrl !== 'string') return;
+      drawing = linkedSetupAsset(drawingUrl, '.schematic');
+      setup = linkedSetupAsset(setupUrl, '.spice.json');
+    } catch {
+      return;
+    }
+    const target = new URL('.', location.href);
+    const basePath = target.pathname;
+    target.searchParams.set('file', drawing.pathname.slice(basePath.length));
+    target.searchParams.set('setup', setup.pathname.slice(basePath.length));
     const row = document.createElement('li');
     const heading = document.createElement('strong');
     const drawingName = drawing.pathname.split('/').pop();
@@ -20,6 +43,14 @@ export function setupModelFolderManager(button, dialog) {
     paths.textContent = drawing.pathname + drawing.search + ' · ' + setup.pathname + setup.search;
     const name = document.createElement('div');
     name.textContent = 'Folder: ' + folder.name;
+    const access = document.createElement('div');
+    access.textContent = 'Read access: Checking…';
+    void folderReadAccess(folder).then((result) => { access.textContent = 'Read access: ' + result; });
+    const open = document.createElement('a');
+    open.href = target.href;
+    open.target = '_blank';
+    open.rel = 'noopener';
+    open.textContent = 'Open setup';
     const toggle = document.createElement('input');
     toggle.type = 'checkbox';
     toggle.checked = autoRescan;
@@ -51,7 +82,7 @@ export function setupModelFolderManager(button, dialog) {
       await refresh();
       return 'Folder forgotten.';
     });
-    row.append(heading, paths, name, label, change, forget);
+    row.append(heading, paths, name, access, open, label, change, forget);
     list.append(row);
   }
 
@@ -59,7 +90,7 @@ export function setupModelFolderManager(button, dialog) {
     const folders = await listModelFolders();
     list.replaceChildren();
     for (const entry of folders) addRow(entry);
-    return folders.length ? '' : 'No runnable setups have a remembered folder.';
+    return list.children.length ? '' : 'No runnable setups have a remembered folder.';
   }
 
   async function perform(action) {
