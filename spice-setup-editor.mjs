@@ -70,11 +70,14 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   const localFolder = byId('local-model-folder');
   const rememberedFolder = byId('remembered-model-folder');
   const rememberFolder = byId('remember-model-folder');
+  const useExistingFolder = byId('use-existing-model-folder');
   const rescanFolder = byId('rescan-model-folder');
   const forgetFolder = byId('forget-model-folder');
   const folderStatus = byId('model-folder-status');
   const autoRescan = byId('auto-rescan-model-folder');
   let folderHandle;
+  let existingFolder;
+  let folderSetupKey;
   let folderLoading = false;
   rememberedFolder.hidden = typeof window.showDirectoryPicker !== 'function';
   chooseFolder.hidden = !('webkitdirectory' in localFolder);
@@ -289,7 +292,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     byId('setup-add-probe').onclick = () => addProbe(terminals).focus();
   }
 
-  function open(value, hosted = false) {
+  function open(value, setupKey) {
     if (value?.version !== 1) throw new Error('Expected a version 1 simulation setup.');
     if (value.modelPins !== undefined && (!value.modelPins || Array.isArray(value.modelPins) ||
         typeof value.modelPins !== 'object' || Object.entries(value.modelPins).some(([key, id]) =>
@@ -300,10 +303,15 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     rowMessages.clear();
     batchStatus.hidden = true;
     setup = {...value, wipers: value.wipers ?? {}, bindings: value.bindings ?? {}, probes: value.probes ?? {}};
+    folderSetupKey = setupKey;
+    folderHandle = existingFolder = undefined;
+    autoRescan.checked = false;
+    showFolderStatus('');
+    const folderReady = rememberedFolder.hidden ? null : loadModelFolder(setup, setupKey);
     render();
     resolveLibrary();
     const libraryReady = refreshLibrary();
-    if (hosted) void rescanHostedSetup(setup, libraryReady);
+    if (setupKey && folderReady) void rescanHostedSetup(setup, folderReady, libraryReady);
   }
 
   root.addEventListener('input', () => onChange());
@@ -516,6 +524,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     rememberFolder.disabled = rescanFolder.disabled = forgetFolder.disabled =
       pendingImport || pendingLibrary || folderLoading;
     autoRescan.disabled = rememberFolder.disabled || !folderHandle;
+    useExistingFolder.disabled = rememberFolder.disabled;
+    useExistingFolder.hidden = !existingFolder || !!folderHandle;
     rescanFolder.hidden = forgetFolder.hidden = !folderHandle;
     rememberFolder.textContent = folderHandle ? 'Change remembered folder' : 'Remember model folder';
   }
@@ -525,41 +535,50 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     folderStatus.hidden = !message;
   }
 
-  async function loadModelFolder() {
+  async function loadModelFolder(targetSetup, setupKey) {
     folderLoading = true;
     updateFolderControls();
     try {
-      const [handle, enabled] = await Promise.all([readModelFolder(), readAutoRescan()]);
+      const [handle, enabled, legacy] = await Promise.all([
+        readModelFolder(setupKey), readAutoRescan(setupKey), setupKey ? readModelFolder() : undefined,
+      ]);
+      if (setup !== targetSetup) return;
+      existingFolder = legacy;
       folderHandle = handle;
       autoRescan.checked = enabled === true;
       if (folderHandle) showFolderStatus('Remembered folder: ' + folderHandle.name);
+      else if (existingFolder) showFolderStatus('Available existing folder: ' + existingFolder.name);
     } catch {
-      showFolderStatus('Could not load a remembered folder. Use Choose model folder.');
+      if (setup === targetSetup) showFolderStatus('Could not load a remembered folder. Use Choose model folder.');
     } finally {
-      folderLoading = false;
-      updateFolderControls();
+      if (setup === targetSetup) {
+        folderLoading = false;
+        updateFolderControls();
+      }
     }
   }
 
-  const folderReady = rememberedFolder.hidden ? null : loadModelFolder();
-
   autoRescan.onchange = async () => {
+    const targetSetup = setup;
     const enabled = autoRescan.checked;
     folderLoading = true;
     updateFolderControls();
     try {
-      await writeAutoRescan(enabled);
+      await writeAutoRescan(enabled, folderSetupKey);
     } catch {
-      autoRescan.checked = !enabled;
-      showFolderStatus('Could not save automatic folder checking.');
+      if (setup === targetSetup) {
+        autoRescan.checked = !enabled;
+        showFolderStatus('Could not save automatic folder checking.');
+      }
     } finally {
-      folderLoading = false;
-      updateFolderControls();
+      if (setup === targetSetup) {
+        folderLoading = false;
+        updateFolderControls();
+      }
     }
   };
 
-  async function rescanHostedSetup(targetSetup, libraryReady) {
-    if (!folderReady) return;
+  async function rescanHostedSetup(targetSetup, folderReady, libraryReady) {
     await Promise.all([folderReady, libraryReady]);
     if (setup !== targetSetup || !folderHandle || !autoRescan.checked || pendingLibrary || folderLoading) return;
     const keys = new Set(Object.values(setup.bindings).map(({model}) => model.toLowerCase())
@@ -592,15 +611,24 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       return;
     }
     if (!isCurrent()) return;
+    await saveSelectedFolder(handle, isCurrent);
+    if (isCurrent()) await scanModelFolder(handle, remember, isCurrent);
+  });
+
+  useExistingFolder.onclick = () => void withPinnedImport(async (_remember, isCurrent) => {
+    if (existingFolder) await saveSelectedFolder(existingFolder, isCurrent);
+  });
+
+  async function saveSelectedFolder(handle, isCurrent) {
     try {
-      await writeModelFolder(handle);
+      await writeModelFolder(handle, folderSetupKey);
+      if (!isCurrent()) return;
       folderHandle = handle;
       showFolderStatus('Remembered folder: ' + handle.name);
     } catch {
-      showFolderStatus('Could not remember the selected folder. Use Choose model folder to scan it again.');
+      if (isCurrent()) showFolderStatus('Could not remember the selected folder. Use Choose model folder.');
     }
-    if (isCurrent()) await scanModelFolder(handle, remember, isCurrent);
-  });
+  }
 
   rescanFolder.onclick = () => void withPinnedImport(async (remember, isCurrent) => {
     const handle = folderHandle;
@@ -620,17 +648,21 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   });
 
   forgetFolder.onclick = async () => {
+    const targetSetup = setup;
     folderLoading = true;
     updateFolderControls();
     try {
-      await writeModelFolder(null);
+      await writeModelFolder(null, folderSetupKey);
+      if (setup !== targetSetup) return;
       folderHandle = undefined;
-      showFolderStatus('');
+      showFolderStatus(existingFolder ? 'Available existing folder: ' + existingFolder.name : '');
     } catch {
-      showFolderStatus('Could not forget the model folder. Try again.');
+      if (setup === targetSetup) showFolderStatus('Could not forget the model folder. Try again.');
     } finally {
-      folderLoading = false;
-      updateFolderControls();
+      if (setup === targetSetup) {
+        folderLoading = false;
+        updateFolderControls();
+      }
     }
   };
 
@@ -1094,7 +1126,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   });
 
   return {
-    loadHosted(value) { open(value, true); },
+    loadHosted(value, setupKey) { open(value, setupKey); },
     modelReadiness() {
       readBindings();
       const unresolved = [...new Set(Object.values(setup.bindings).map(({model}) => model)

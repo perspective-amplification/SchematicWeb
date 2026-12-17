@@ -1693,7 +1693,7 @@ async function openLinkedProject() {
     const analysis = params.get('analysis') ?? 'setup-dc';
     if (!setupModes.includes(analysis)) throw new Error('Invalid linked analysis.');
     const value = JSON.parse(text);
-    spiceSetupEditor.loadHosted(value);
+    spiceSetupEditor.loadHosted(value, JSON.stringify([url.href, setupUrl.href]));
     const base = new URL('.', location.href);
     linkedSetup = {
       drawing: url.pathname.slice(base.pathname.length),

@@ -38,17 +38,21 @@ export function writeModelFiles(files, removeId) {
   });
 }
 
-export const readModelFolder = () =>
-  transaction('readonly', (store) => store.get('model-folder'), 'preferences');
+const folderPreference = (name, setupKey) => setupKey ? [name, setupKey] : name;
 
-export const writeModelFolder = (handle) => transaction('readwrite', (store) => handle
-  ? store.put(handle, 'model-folder') : store.delete('model-folder'), 'preferences');
+export const readModelFolder = (setupKey) =>
+  transaction('readonly', (store) => store.get(folderPreference('model-folder', setupKey)), 'preferences');
 
-export const readAutoRescan = () =>
-  transaction('readonly', (store) => store.get('auto-rescan'), 'preferences');
+export const writeModelFolder = (handle, setupKey) => transaction('readwrite', (store) => {
+  const key = folderPreference('model-folder', setupKey);
+  return handle ? store.put(handle, key) : store.delete(key);
+}, 'preferences');
 
-export const writeAutoRescan = (enabled) =>
-  transaction('readwrite', (store) => store.put(enabled, 'auto-rescan'), 'preferences');
+export const readAutoRescan = (setupKey) =>
+  transaction('readonly', (store) => store.get(folderPreference('auto-rescan', setupKey)), 'preferences');
+
+export const writeAutoRescan = (enabled, setupKey) =>
+  transaction('readwrite', (store) => store.put(enabled, folderPreference('auto-rescan', setupKey)), 'preferences');
 
 const backupFormat = 'schematicweb-spice-model-library';
 
