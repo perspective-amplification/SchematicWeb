@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { modelFileRecord, resolveModelFiles } from '../spice-model-library.mjs';
+import { modelFileRecord, modelLibraryBackup, readModelLibraryBackup, resolveModelFiles } from '../spice-model-library.mjs';
 
 test('saved models resolve by type and require an explicit choice for differing versions', async () => {
   const make = (name, text) => modelFileRecord(name, text);
@@ -20,4 +20,16 @@ test('saved models resolve by type and require an explicit choice for differing 
   assert.match(override.resolved.get('qtest').lines[0], /BF=100/);
   assert.equal(override.conflicts.size, 0);
   assert.equal((await make('copy.lib', a.text)).id, a.id);
+});
+
+test('model backup preserves text, deduplicates fingerprints and rejects any damaged entry', async () => {
+  const first = await modelFileRecord('first.lib', '* original text\n.model QTest NPN(BF=100)\n');
+  const second = await modelFileRecord('second.lib', '.model QTest NPN(BF=200)');
+  const backup = modelLibraryBackup([first, second, {...first, filename: 'duplicate.lib'}]);
+  assert.deepEqual(await readModelLibraryBackup(backup), [first, second]);
+  const altered = JSON.parse(backup);
+  altered.files[1].text += '\n* modified';
+  await assert.rejects(readModelLibraryBackup(JSON.stringify(altered)), /Fingerprint mismatch for second.lib/);
+  altered.version = 2;
+  await assert.rejects(readModelLibraryBackup(JSON.stringify(altered)), /version 1/);
 });

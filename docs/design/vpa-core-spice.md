@@ -10,6 +10,8 @@ Once deployed, the [runnable VPA Core link](https://perspective-amplification.gi
 
 Check **Remember imported files in this browser** before adding the files to keep them in the site's local model library. Reopening the runnable link in the same browser profile resolves saved models by name and type. Choose a file if more than one saved version matches. **Local model library** lists saved files and lets you replace or remove them. File contents stay in browser storage. Leave the checkbox clear for session-only attachments.
 
+Use **Back up model library** under **Local model library** to download the saved model files as one versioned `.spice-model-library.json` file. It contains the original model text and filenames. In another browser profile, open a setup and choose **Restore model library**. SchematicWeb checks every file and its fingerprint before adding any entries, skips files already saved, and keeps distinct model versions available for selection. Only remembered files are backed up.
+
 ## Model files
 
 - onsemi [MMBFJ201](https://www.onsemi.com/download/models/lib/mmbfj201.lib), [SS8550](https://www.onsemi.com/download/models/lib/ss8550.lib) and [SS8050](https://www.onsemi.com/download/models/lib/ss8050.lib). Save the three `.lib` files.

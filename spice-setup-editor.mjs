@@ -3,7 +3,8 @@
 
 import { endpointKey, property } from './document.mjs';
 import { mappedDevice, readModels } from './mapped-spice.mjs';
-import { listModelFiles, modelFileRecord, resolveModelFiles, writeModelFiles } from './spice-model-library.mjs';
+import { listModelFiles, modelFileRecord, modelLibraryBackup, resolveModelFiles, restoreModelLibraryBackup,
+  writeModelFiles } from './spice-model-library.mjs';
 import { sweepDefaults } from './spice-sweep.mjs';
 
 const sourceFields = [
@@ -55,6 +56,9 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   let setup;
   const libraryStatus = byId('local-model-status');
   const libraryList = byId('local-model-files');
+  const backupButton = byId('backup-spice-models');
+  const restoreInput = byId('restore-spice-models');
+  const backupStatus = byId('model-backup-status');
   const conflictsPanel = byId('local-model-conflicts');
   const replaceFile = byId('replace-spice-model');
   let replaceId;
@@ -365,6 +369,33 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       libraryList.append(row);
     }
   }
+
+  backupButton.onclick = async () => {
+    try {
+      const files = await listModelFiles();
+      download(modelLibraryBackup(files), 'application/json', 'schematicweb.spice-model-library.json');
+      backupStatus.textContent = 'Backed up ' + files.length + ' saved model files.';
+    } catch {
+      backupStatus.textContent = 'Could not back up the local model library.';
+    }
+  };
+
+  restoreInput.onchange = async () => {
+    const file = restoreInput.files[0];
+    restoreInput.value = '';
+    if (!file) return;
+    restoreInput.disabled = backupButton.disabled = true;
+    backupStatus.textContent = 'Validating model library backup…';
+    try {
+      const {added, existing} = await restoreModelLibraryBackup(await file.text());
+      await refreshLibrary();
+      backupStatus.textContent = 'Restored ' + added + ' model files. Already saved: ' + existing + '.';
+    } catch (error) {
+      backupStatus.textContent = 'Could not restore the backup. ' + error.message;
+    } finally {
+      restoreInput.disabled = backupButton.disabled = false;
+    }
+  };
 
   replaceFile.onchange = editorAction(async () => {
     const file = replaceFile.files[0], target = replaceId;

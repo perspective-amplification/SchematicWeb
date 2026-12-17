@@ -35,6 +35,51 @@ export function writeModelFiles(files, removeId) {
   });
 }
 
+const backupFormat = 'schematicweb-spice-model-library';
+
+export function modelLibraryBackup(files) {
+  return JSON.stringify({
+    format: backupFormat, version: 1,
+    files: files.map(({id, filename, text}) => ({id, filename, text})),
+  }) + '\n';
+}
+
+export async function readModelLibraryBackup(text) {
+  const backup = JSON.parse(text.replace(/^\uFEFF/, ''));
+  if (backup?.format !== backupFormat || backup.version !== 1 || !Array.isArray(backup.files)) {
+    throw new Error('Expected a version 1 SchematicWeb model library backup.');
+  }
+  const files = new Map();
+  for (const entry of backup.files) {
+    const {id, filename, text: modelText} = entry ?? {};
+    if (typeof filename !== 'string' || !filename.trim() || typeof modelText !== 'string' ||
+        typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) {
+      throw new Error('Invalid model file entry in the backup.');
+    }
+    const record = await modelFileRecord(filename, modelText);
+    if (record.id !== id) throw new Error('Fingerprint mismatch for ' + filename + '.');
+    if (!files.has(id)) files.set(id, record);
+  }
+  return [...files.values()];
+}
+
+export async function restoreModelLibraryBackup(text) {
+  const files = await readModelLibraryBackup(text);
+  let added = 0;
+  await transaction('readwrite', (store) => {
+    for (const file of files) {
+      const lookup = store.getKey(file.id);
+      lookup.onsuccess = () => {
+        if (lookup.result === undefined) {
+          store.add(file);
+          added++;
+        }
+      };
+    }
+  });
+  return {added, existing: files.length - added};
+}
+
 export async function modelFileRecord(filename, text) {
   const bytes = new TextEncoder().encode(text);
   const digest = await crypto.subtle.digest('SHA-256', bytes);

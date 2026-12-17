@@ -263,6 +263,9 @@
           <label class="model-remember"><input id="remember-spice-models" type="checkbox"> Remember imported files in this browser</label>
           <details>
             <summary>Local model library</summary>
+            <button id="backup-spice-models" type="button">Back up model library</button>
+            <label>Restore model library <input id="restore-spice-models" type="file" accept=".json"></label>
+            <p id="model-backup-status" role="status"></p>
             <p id="local-model-status" role="status"></p>
             <ul id="local-model-files"></ul>
             <input id="replace-spice-model" type="file" hidden>
