@@ -5,6 +5,7 @@ import { endpointKey, property } from './document.mjs';
 import { mappedDevice, readModels } from './mapped-spice.mjs';
 import { listModelFiles, modelFileRecord, modelLibraryBackup, resolveModelFiles, restoreModelLibraryBackup,
   writeModelFiles } from './spice-model-library.mjs';
+import { downloadModelFile } from './spice-model-download.mjs';
 import { sweepDefaults } from './spice-sweep.mjs';
 
 const sourceFields = [
@@ -317,7 +318,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     return url.protocol === 'https:' && !url.username && !url.password ? url : null;
   }
 
-  function modelDownloadSource(key, fingerprint) {
+  function modelDownloadSource(key, fingerprint, canAttach) {
     const container = document.createElement('div');
     const download = document.createElement('div');
     const editor = document.createElement('details');
@@ -358,6 +359,14 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       link.textContent = archive.checked ? 'Download ZIP' : 'Download ' + filename.value;
       download.append(link);
       if (archive.checked) download.append(' and extract ' + filename.value);
+      if (canAttach) {
+        const attach = document.createElement('button');
+        attach.type = 'button';
+        attach.textContent = 'Download and attach';
+        attach.disabled = pendingImport;
+        attach.onclick = () => void attachPinnedModel(key, fingerprint, null, source);
+        download.append(' ', attach);
+      }
     }
 
     apply.onclick = () => {
@@ -431,7 +440,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
         feedback.textContent = message;
         row.append(feedback);
       }
-      row.append(modelDownloadSource(key, fingerprint));
+      row.append(modelDownloadSource(key, fingerprint, !file));
       checklistRows.append(row);
     }
   }
@@ -443,7 +452,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     }));
   }
 
-  async function attachPinnedModel(key, fingerprint, file) {
+  async function attachPinnedModel(key, fingerprint, file, source) {
     if (pendingImport || setup?.modelPins?.[key] !== fingerprint) return;
     const targetSetup = setup;
     const ticket = ++modelRequest;
@@ -451,12 +460,15 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     const isCurrent = () => ticket === modelRequest && setup === targetSetup &&
       setup.modelPins?.[key] === fingerprint;
     pendingImport = modelFiles.disabled = true;
-    rowMessages.set(key, 'Checking ' + file.name + '…');
+    rowMessages.set(key, source ? 'Downloading ' + source.filename + '…' : 'Checking ' + file.name + '…');
     renderModelChecklist();
     onChange();
     try {
+      if (source) file = await downloadModelFile(source.url, source.filename, source.archive === true);
+      if (!isCurrent()) return;
       const entry = await modelFileRecord(file.name, await file.text());
       if (!isCurrent()) return;
+      if (source && entry.id !== fingerprint) throw new Error('Fingerprint mismatch for ' + file.name + '.');
       readBindings();
       const type = modelTypes(overview()).get(key);
       if (!entry.declarations.some((model) => model.key === key && (!type || model.type === type))) {
@@ -483,7 +495,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       }
       sessionFiles = [...sessionFiles.filter(({modelKey}) => modelKey !== key), {...entry, modelKey: key}];
     } catch (error) {
-      if (isCurrent()) rowMessages.set(key, error.message);
+      if (isCurrent()) rowMessages.set(key, error.message + (source ? ' Use Attach to select a local file.' : ''));
     } finally {
       if (ticket === modelRequest) {
         pendingImport = modelFiles.disabled = false;
