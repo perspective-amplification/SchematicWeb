@@ -67,6 +67,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   let sessionFiles = [];
   let mismatches = new Map();
   const overrides = new Map();
+  const rowMessages = new Map();
   let savedFiles = [];
   let models = new Map();
   let conflicts = new Map();
@@ -278,6 +279,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       throw new Error('Invalid model fingerprints in the simulation setup.');
     }
     overrides.clear();
+    rowMessages.clear();
     setup = {...value, wipers: value.wipers ?? {}, bindings: value.bindings ?? {}, probes: value.probes ?? {}};
     render();
     resolveLibrary();
@@ -342,7 +344,84 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
         if (source.archive === true) download.append(' and extract ' + source.filename);
         row.append(download);
       }
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.hidden = true;
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.textContent = file || alternatives.length ? 'Replace' : 'Attach';
+      action.setAttribute('aria-label', action.textContent + ' ' + key.toUpperCase() + ' model');
+      action.disabled = pendingImport;
+      action.onclick = () => picker.click();
+      picker.onchange = () => {
+        const selected = picker.files[0];
+        picker.value = '';
+        if (selected) void attachPinnedModel(key, fingerprint, selected);
+      };
+      const message = rowMessages.get(key);
+      row.append(action, picker);
+      if (message) {
+        const feedback = document.createElement('div');
+        feedback.textContent = message;
+        row.append(feedback);
+      }
       checklistRows.append(row);
+    }
+  }
+
+  function modelTypes(parts) {
+    return new Map(parts.flatMap(({ref, device}) => {
+      const model = setup.bindings[ref]?.model;
+      return device && model ? [[model.toLowerCase(), device.type]] : [];
+    }));
+  }
+
+  async function attachPinnedModel(key, fingerprint, file) {
+    if (pendingImport || setup?.modelPins?.[key] !== fingerprint) return;
+    const targetSetup = setup;
+    const ticket = ++modelRequest;
+    const remember = byId('remember-spice-models').checked;
+    const isCurrent = () => ticket === modelRequest && setup === targetSetup &&
+      setup.modelPins?.[key] === fingerprint;
+    pendingImport = modelFiles.disabled = true;
+    rowMessages.set(key, 'Checking ' + file.name + '…');
+    renderModelChecklist();
+    onChange();
+    try {
+      const entry = await modelFileRecord(file.name, await file.text());
+      if (!isCurrent()) return;
+      readBindings();
+      const type = modelTypes(overview()).get(key);
+      if (!entry.declarations.some((model) => model.key === key && (!type || model.type === type))) {
+        throw new Error(file.name + ' does not declare a compatible ' + key.toUpperCase() + ' model.');
+      }
+      if (entry.id !== fingerprint && models.get(key)?.file.id === fingerprint) {
+        throw new Error('Fingerprint mismatch for ' + file.name + '. Still using the verified file.');
+      }
+      overrides.delete(key);
+      if (entry.id === fingerprint && remember) {
+        try {
+          await writeModelFiles([entry]);
+          if (!isCurrent()) return;
+          sessionFiles = sessionFiles.filter(({modelKey}) => modelKey !== key);
+          rowMessages.set(key, 'Saved ' + file.name + ' in this browser.');
+          await refreshLibrary();
+          return;
+        } catch {
+          if (!isCurrent()) return;
+          rowMessages.set(key, 'Could not save ' + file.name + '. Using it for this session.');
+        }
+      } else {
+        rowMessages.delete(key);
+      }
+      sessionFiles = [...sessionFiles.filter(({modelKey}) => modelKey !== key), {...entry, modelKey: key}];
+    } catch (error) {
+      if (isCurrent()) rowMessages.set(key, error.message);
+    } finally {
+      if (ticket === modelRequest) {
+        pendingImport = modelFiles.disabled = false;
+        resolveLibrary();
+      }
     }
   }
 
@@ -350,11 +429,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     if (!setup) return;
     readBindings();
     const parts = overview();
-    const types = new Map(parts.flatMap(({ref, device}) => {
-      const model = setup.bindings[ref]?.model;
-      return device && model ? [[model.toLowerCase(), device.type]] : [];
-    }));
-    const resolved = resolveModelFiles(savedFiles, sessionFiles, preferences, types, setup.modelPins, overrides);
+    const resolved = resolveModelFiles(savedFiles, sessionFiles, preferences, modelTypes(parts),
+      setup.modelPins, overrides);
     mismatches = resolved.mismatches;
     models = resolved.resolved;
     conflicts = resolved.conflicts;
@@ -467,10 +543,11 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
 
   modelFiles.onchange = editorAction(async () => {
     const files = [...modelFiles.files];
-    if (!files.length) return;
+    if (!files.length || pendingImport) return;
     const ticket = ++modelRequest;
     const remember = byId('remember-spice-models').checked;
     pendingImport = true;
+    renderModelChecklist();
     onChange();
     try {
       const texts = await Promise.all(files.map((file) => file.text()));
@@ -501,6 +578,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
       if (ticket === modelRequest) {
         pendingImport = false;
         modelFiles.value = '';
+        renderModelChecklist();
         onChange();
       }
     }
@@ -512,6 +590,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     status.textContent = 'New simulation setup.';
   });
   byId('pin-spice-models').onclick = editorAction(() => {
+    if (pendingImport || pendingLibrary) throw new Error('Wait for local models to finish loading.');
     read();
     const keys = [...new Set(Object.values(setup.bindings).map(({model}) => model.toLowerCase()).filter(Boolean))];
     if (!keys.length || keys.some((key) => !models.has(key))) {
@@ -519,6 +598,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     }
     setup.modelPins = Object.fromEntries(keys.map((key) => [key, models.get(key).file.id]));
     overrides.clear();
+    rowMessages.clear();
     resolveLibrary();
     status.textContent = 'Updated model fingerprints. Save setup to keep them.';
   });
@@ -557,7 +637,8 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     reset() {
       ++setupRequest;
       ++modelRequest;
-      pendingImport = false;
+      pendingImport = modelFiles.disabled = false;
+      rowMessages.clear();
       modelFiles.value = '';
       setup = undefined;
       models = new Map();

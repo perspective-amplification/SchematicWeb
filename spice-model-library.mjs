@@ -91,6 +91,7 @@ export function resolveModelFiles(saved, session, preferences, types, pins = {},
   const candidates = new Map();
   for (const file of [...saved, ...session]) {
     for (const [key, model] of readModels([file.text])) {
+      if (file.modelKey && key !== file.modelKey) continue;
       if (types.has(key) && types.get(key) !== model.type) continue;
       if (!candidates.has(key)) candidates.set(key, new Map());
       candidates.get(key).set(file.id, {...model, file});
