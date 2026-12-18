@@ -1,6 +1,6 @@
 # SchematicWeb roadmap
 
-The [prototype](docs/design/prototype-plan.md), editor migration stages and Stage 5 browser and performance pilot are complete. SchematicWeb is published on [GitHub Pages](https://perspective-amplification.github.io/SchematicWeb/). The current release is [v1.49.0](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.49.0), tagged at `68cd3ea`.
+The [prototype](docs/design/prototype-plan.md), editor migration stages and Stage 5 browser and performance pilot are complete. SchematicWeb is published on [GitHub Pages](https://perspective-amplification.github.io/SchematicWeb/). The current release is [v1.49.1](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.49.1), tagged at `766d4ef`.
 
 The editor ships as static HTML, CSS, native JavaScript modules, SVG and symbol data. It runs without an application server, package installation, bundling or Qt. The optional SPICE runner uses ngspice WASM. The [editor design](docs/design/editor.md) records current behaviour and verification.
 
@@ -64,6 +64,8 @@ The switch from the Qt desktop app is complete. SchematicWeb is the default edit
 The pilot follow-up verified editing, saving and reopening a real Gargleblaster drawing and publishing both SVG styles in the [Gargleblaster proof](https://perspective-amplification.github.io/SchematicWeb/examples/gargleblaster-proof/). Clean Chrome and Firefox verified the live exports. The maintainer verified native clipboard prompts in Chrome and Firefox. Accepting the prompt pasted the test component, and dismissing it left the drawing unchanged in both browsers. The Stage 5 pilot checks are complete. [Pilot follow-up](docs/design/stage-5-pilot.md#publication-proof-and-clipboard-follow-up)
 
 ## Current release
+
+[v1.49.1](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.49.1) moves **Appearance** next to **Fit drawing**, ahead of the simulation controls.
 
 [v1.49.0](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.49.0) marks the completed switch to SchematicWeb. The release records the successful Stage 5 pilot, including the live Gargleblaster SVG publication and the manual clipboard prompt checks in Chrome and Firefox.
 
