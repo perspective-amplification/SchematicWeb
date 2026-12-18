@@ -269,6 +269,21 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       localFiles.value = '';
       attachBatch(files);
     };
+    const chooseFolder = document.createElement('button');
+    chooseFolder.type = 'button';
+    chooseFolder.textContent = 'Choose model folder';
+    const localFolder = document.createElement('input');
+    localFolder.type = 'file';
+    localFolder.multiple = true;
+    localFolder.hidden = true;
+    chooseFolder.hidden = !('webkitdirectory' in localFolder);
+    localFolder.webkitdirectory = true;
+    chooseFolder.onclick = () => localFolder.click();
+    localFolder.onchange = () => {
+      const files = [...localFolder.files];
+      localFolder.value = '';
+      attachBatch(files);
+    };
     row.addEventListener('dragover', (event) => {
       if (!event.dataTransfer?.types.includes('Files')) return;
       event.preventDefault();
@@ -295,7 +310,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
 
     function attachBatch(selection) {
       if (busy || !selection.length) return;
-      const files = selection.map((file) => ({file, path: file.name}));
+      const files = selection.map((file) => ({file, path: file.webkitRelativePath || file.name}));
       attachCandidates(() => ({files, skipped: []}));
     }
 
@@ -346,7 +361,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       await refresh();
       return 'Folder forgotten.';
     });
-    row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, scanResults);
+    row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, chooseFolder, localFolder, scanResults);
     list.append(row);
   }
 
