@@ -291,21 +291,24 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       }
       void perform(async () => {
         const selected = await window.showDirectoryPicker({mode: 'read', id: 'schematicweb-models'});
-        let message;
-        try {
-          await writeModelFolder(selected, setupKey);
-          folder = selected;
-          name.textContent = 'Folder: ' + folder.name;
-          showReadAccess(await folderReadAccess(folder));
-          message = 'Remembered folder updated.';
-        } catch {
-          message = 'Could not save the folder association. The scan results are shown below.';
-        }
-        rememberSelection.checked = false;
+        const message = await rememberDroppedOrSelectedFolder(selected);
         await checkCandidates(() => readModelDirectory(selected));
         return message;
       });
     };
+    async function rememberDroppedOrSelectedFolder(selected) {
+      rememberSelection.checked = false;
+      try {
+        await writeModelFolder(selected, setupKey);
+        folder = selected;
+        name.textContent = 'Folder: ' + folder.name;
+        showReadAccess(await folderReadAccess(folder));
+        return 'Remembered folder updated.';
+      } catch {
+        return 'Could not save the folder association. Use Choose model folder to try again.';
+      }
+    }
+
     localFolder.onchange = () => {
       const files = [...localFolder.files];
       localFolder.value = '';
@@ -326,7 +329,41 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       event.preventDefault();
       if (busy) return;
       const entries = droppedModelEntries(event.dataTransfer);
-      if (entries.some(({entry}) => entry?.isDirectory)) {
+      const folderCount = entries.filter(({entry}) => entry?.isDirectory).length;
+      if (rememberSelection.checked) {
+        // The browser only exposes drop handles during this event.
+        const handles = Promise.allSettled([...event.dataTransfer.items].filter((item) => item.kind === 'file')
+          .map((item) => item.getAsFileSystemHandle?.()));
+        const files = [...event.dataTransfer.files];
+        void perform(async () => {
+          const resolved = (await handles).map((result) => result.status === 'fulfilled' ? result.value : null);
+          const directories = resolved.filter((handle) => handle?.kind === 'directory');
+          const count = Math.max(folderCount, directories.length);
+          let message = '';
+          if (count === 1 && directories.length === 1) {
+            message = await rememberDroppedOrSelectedFolder(directories[0]);
+          } else if (count) {
+            rememberSelection.checked = false;
+            message = count > 1 ? 'Dropped folders were scanned once. Drop one folder to replace the remembered folder.'
+              : 'This drop did not provide a folder handle. Use Choose model folder to remember it.';
+          }
+          if (folderCount) {
+            await checkCandidates(() => readDroppedModelDirectories(entries));
+          } else if (directories.length) {
+            await checkCandidates(async () => {
+              const scans = await Promise.all(directories.map((handle) => readModelDirectory(handle)));
+              const loose = entries.flatMap(({file}, index) => file && resolved[index]?.kind !== 'directory'
+                ? [{file, path: file.name}] : []);
+              return {files: [...loose, ...scans.flatMap((scan) => scan.files)], skipped: scans.flatMap((scan) => scan.skipped)};
+            });
+          } else if (files.length) {
+            await checkCandidates(() => ({files: files.map((file) => ({file, path: file.name})), skipped: []}));
+          } else {
+            scanResults.textContent = 'Could not read the drop. Use Attach local files and ZIPs to select files directly.';
+          }
+          return message;
+        });
+      } else if (folderCount) {
         attachCandidates(() => readDroppedModelDirectories(entries));
       } else if (event.dataTransfer.files.length) {
         attachBatch([...event.dataTransfer.files]);
