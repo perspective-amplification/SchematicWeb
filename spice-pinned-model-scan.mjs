@@ -86,7 +86,7 @@ export async function readDroppedModelDirectories(entries, isCurrent = () => tru
   return {files, skipped};
 }
 
-export async function inspectPinnedModels(files, pins, {isCurrent = () => true, onMatch, skipped, reportUnused = false}) {
+export async function inspectPinnedModels(files, pins, {isCurrent = () => true, onMatch, skipped, reportUnused = false, handled}) {
   const archives = new Set(pins.map(([, , source]) => source)
     .filter((source) => source?.archive === true).map(({filename}) => filename));
   const matched = new Set();
@@ -134,11 +134,15 @@ export async function inspectPinnedModels(files, pins, {isCurrent = () => true, 
             }
           }
         }
+        if (found || reported) handled?.add(file);
         if (reportUnused && !found && !reported) skipped.push(path + ': no matching pinned model was found in the ZIP.');
-      } else if (!await inspect(file, path) && reportUnused) {
+      } else if (await inspect(file, path)) {
+        handled?.add(file);
+      } else if (reportUnused) {
         skipped.push(path + ': no matching pinned model.');
       }
     } catch (error) {
+      handled?.add(file);
       skipped.push(path + ': ' + error.message);
     }
   }

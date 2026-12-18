@@ -32,7 +32,7 @@ function savedPinnedModel(saved, key, pin) {
   return file?.declarations.some((model) => model.key === key) ? file : undefined;
 }
 
-async function matchSetupModels(setupUrl, readCandidates, reportUnused = false) {
+async function matchSetupModels(setupUrl, readCandidates, reportUnused = false, handled) {
   const {setup, pins} = await fetchPinnedSetup(setupUrl);
   if (!pins.length) return [{message: 'This setup has no pinned models.'}];
 
@@ -43,12 +43,12 @@ async function matchSetupModels(setupUrl, readCandidates, reportUnused = false) 
   const exact = new Map();
   let issues = new Map();
   let skipped = [];
-  if (pending.length || reportUnused) {
+  if (pending.length || reportUnused || handled) {
     const directory = await readCandidates();
     skipped = directory.skipped;
-    ({issues} = await inspectPinnedModels(directory.files, reportUnused
+    ({issues} = await inspectPinnedModels(directory.files, reportUnused || handled
       ? pins.map(([key, pin]) => [key, pin, pinnedSource(setup, key, pin)]) : pending, {
-      skipped, reportUnused,
+      skipped, reportUnused, handled,
       onMatch(key, _pin, entry, path) {
         if (!available.has(key)) exact.set(key, {entry, path});
         return true;
@@ -60,7 +60,7 @@ async function matchSetupModels(setupUrl, readCandidates, reportUnused = false) 
   return [...pins.map(([key, pin]) => {
     if (available.has(key)) return {key, message: 'Already available · ' + available.get(key)};
     if (exact.has(key)) return {key, message: 'Exact match saved · ' + exact.get(key).path};
-    return {key, pin, source: pinnedSource(setup, key, pin), message: issues.get(key) ?? 'Missing from remembered folder.'};
+    return {key, pin, source: pinnedSource(setup, key, pin), message: issues.get(key) ?? (handled ? 'Missing from selected files.' : 'Missing from remembered folder.')};
   }), ...skipped.map((message) => ({message}))];
 }
 
@@ -69,6 +69,8 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   const list = dialog.querySelector('ul');
   const rescanAll = dialog.querySelector('#rescan-all-model-folders');
   const downloadAll = dialog.querySelector('#download-all-model-folders');
+  const attachAll = dialog.querySelector('#attach-all-model-folders');
+  const allFiles = dialog.querySelector('#attach-all-model-files');
   const rowActions = [];
   const status = dialog.querySelector('[role=status]');
   let busy = false;
@@ -418,10 +420,10 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       attachCandidates(() => ({files, skipped: []}));
     }
 
-    async function checkCandidates(readCandidates) {
+    async function checkCandidates(readCandidates, handled) {
       scanResults.textContent = 'Checking local model files…';
       try {
-        renderResults(await matchSetupModels(setup, readCandidates, true));
+        renderResults(await matchSetupModels(setup, readCandidates, !handled, handled));
       } catch (error) {
         scanResults.textContent = 'Could not attach local models. ' + error.message;
       }
@@ -472,7 +474,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     });
     row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, chooseFolder, localFolder, rememberLabel, scanResults);
     list.append(row);
-    rowActions.push({rescanRow, downloadRow});
+    rowActions.push({rescanRow, downloadRow, checkCandidates});
   }
 
   async function refresh() {
@@ -486,7 +488,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   async function perform(action) {
     if (busy) return false;
     busy = true;
-    rescanAll.disabled = downloadAll.disabled = true;
+    rescanAll.disabled = downloadAll.disabled = attachAll.disabled = true;
     for (const control of list.querySelectorAll('button, input')) control.disabled = true;
     try {
       status.textContent = await action();
@@ -496,7 +498,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       return false;
     } finally {
       busy = false;
-      rescanAll.disabled = downloadAll.disabled = !rowActions.length;
+      rescanAll.disabled = downloadAll.disabled = attachAll.disabled = !rowActions.length;
       for (const control of list.querySelectorAll('button, input')) control.disabled = false;
     }
   }
@@ -519,6 +521,23 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     }
     return 'Download batch complete. See the results for each setup.';
   });
+
+  attachAll.onclick = () => allFiles.click();
+  allFiles.onchange = () => {
+    const files = [...allFiles.files].map((file) => ({file, path: file.name}));
+    allFiles.value = '';
+    if (!files.length) return;
+    void perform(async () => {
+      const handled = new Set();
+      for (const [index, {checkCandidates}] of rowActions.entries()) {
+        status.textContent = 'Checking local files for setup ' + (index + 1) + ' of ' + rowActions.length + '…';
+        await checkCandidates(() => ({files, skipped: []}), handled);
+      }
+      const unused = [...new Set(files.filter(({file}) => !handled.has(file)).map(({path}) => path))];
+      return 'Local attachment complete. See the results for each setup.' +
+        (unused.length ? ' No matching pin found for: ' + unused.join(', ') + '.' : '');
+    });
+  };
 
   button.onclick = () => {
     dialog.showModal();
