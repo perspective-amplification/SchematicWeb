@@ -1,10 +1,10 @@
 # SchematicWeb roadmap
 
-The [prototype](docs/design/prototype-plan.md), editor migration stages and Stage 5 browser and performance pilot are complete. SchematicWeb is published on [GitHub Pages](https://perspective-amplification.github.io/SchematicWeb/). The current release is [v1.48.0](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.48.0), tagged at `8012b64`.
+The [prototype](docs/design/prototype-plan.md), editor migration stages and Stage 5 browser and performance pilot are complete. SchematicWeb is published on [GitHub Pages](https://perspective-amplification.github.io/SchematicWeb/). The current release is [v1.49.0](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.49.0), tagged at `68cd3ea`.
 
 The editor ships as static HTML, CSS, native JavaScript modules, SVG and symbol data. It runs without an application server, package installation, bundling or Qt. The optional SPICE runner uses ngspice WASM. The [editor design](docs/design/editor.md) records current behaviour and verification.
 
-Use the existing Qt editor and CLI as reference implementations during migration. Take one stage at a time and review its acceptance results before expanding the scope. The [Qt user guide](https://github.com/perspective-amplification/schematic/blob/main/docs/user-guide.md), [file format](https://github.com/perspective-amplification/schematic/blob/main/docs/file-format.md) and [design decisions](https://github.com/perspective-amplification/schematic/blob/main/DECISIONS.md) define the starting behaviour.
+The completed migration used the Qt editor and CLI as reference implementations. The [Qt user guide](https://github.com/perspective-amplification/schematic/blob/main/docs/user-guide.md), [file format](https://github.com/perspective-amplification/schematic/blob/main/docs/file-format.md) and [design decisions](https://github.com/perspective-amplification/schematic/blob/main/DECISIONS.md) document the original desktop behaviour.
 
 ## 1. Open existing drawings safely
 
@@ -59,12 +59,12 @@ The [Stage 5 pilot report](docs/design/stage-5-pilot.md) records the completed C
 - Gargleblaster exercised Standard and Hand-drawn SVG export at publication size, including font fallback.
 - Vortex Drive met all three performance targets in both browsers. The first-selection canvas shift was fixed and retested in Chrome and Firefox.
 
-SchematicWeb is now the default editor for `.schematic` files. The maintainer confirmed that the v15 round trip worked in both editors and that the Save workflow was suitable for routine use. The Qt desktop app is deprecated, and existing desktop releases remain available for interoperability. The `schematic-cli` tool remains available for batch SVG export. [Qt desktop deprecation](https://github.com/perspective-amplification/schematic/pull/1)
+The switch from the Qt desktop app is complete. SchematicWeb is the default editor for `.schematic` files. The maintainer confirmed that the v15 round trip worked in both editors and that the Save workflow was suitable for routine use. The Qt desktop app is deprecated, and existing desktop releases remain available for interoperability. The `schematic-cli` tool remains available for batch SVG export. [Qt desktop deprecation](https://github.com/perspective-amplification/schematic/pull/1)
 
 The pilot follow-up verified editing, saving and reopening a real Gargleblaster drawing and publishing both SVG styles in the [Gargleblaster proof](https://perspective-amplification.github.io/SchematicWeb/examples/gargleblaster-proof/). Clean Chrome and Firefox verified the live exports. The maintainer verified native clipboard prompts in Chrome and Firefox. Accepting the prompt pasted the test component, and dismissing it left the drawing unchanged in both browsers. The Stage 5 pilot checks are complete. [Pilot follow-up](docs/design/stage-5-pilot.md#publication-proof-and-clipboard-follow-up)
 
 ## Current release
 
-[v1.48.0](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.48.0) adds one-time model folder scans and optional remembered-folder replacement for selected setup rows. Clean Chrome verification covered two rows, replacement of only the selected row, and reopening VPA Core with the replacement folder and all four verified models. [Runnable VPA Core setup](https://perspective-amplification.github.io/SchematicWeb/?file=examples%2FVPACore.schematic&setup=examples%2Fvpa-core.spice.json)
+[v1.49.0](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.49.0) marks the completed switch to SchematicWeb. The release records the successful Stage 5 pilot, including the live Gargleblaster SVG publication and the manual clipboard prompt checks in Chrome and Firefox.
 
 Version tags deploy automatically to GitHub Pages. Deployments from `main` are manual.
