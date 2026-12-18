@@ -62,13 +62,13 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   const status = dialog.querySelector('[role=status]');
   let busy = false;
 
-  function scanResultLine({key, pin, source, message}, setupUrl) {
+  function scanResultLine({key, pin, source, message}, setupUrl, updateBulk) {
     const line = document.createElement('li');
     const feedback = document.createElement('span');
     const show = (text) => { feedback.textContent = key ? key.toUpperCase() + ' · ' + text : text; };
     show(message);
     line.append(feedback);
-    if (!pin) return line;
+    if (!pin) return {line};
 
     const button = document.createElement('button');
     button.type = 'button';
@@ -96,40 +96,57 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     }
     showSource(source);
 
-    function attach(selected) {
-      void perform(async () => {
-        try {
-          const {setup, pins} = await fetchPinnedSetup(setupUrl);
-          const current = new Map(pins).get(key);
-          const next = current ? pinnedSource(setup, key, current) : null;
-          showSource(next);
-          if (current !== pin) {
-            pin = current;
-            button.hidden = !pin;
-            show(pin ? 'Fingerprint changed. Choose an attachment action for the current pin.' : 'This model is no longer pinned.');
-            return '';
-          }
-          let file = selected;
-          if (!file) {
-            if (!next) throw new Error('No active download source. Use Attach file or ZIP.');
-            show('Downloading ' + next.filename + '…');
-            file = await downloadModelFile(next.url, next.filename, next.archive === true);
-          } else if (isModelZip(file)) {
-            if (next?.archive !== true) throw new Error('No ZIP entry is configured for this pin. Select the extracted model file.');
-            file = await modelFileFromZip(file, next.filename);
-          }
-          const entry = await modelFileRecord(file.name, await file.text());
-          if (!entry.declarations.some((model) => model.key === key)) {
-            throw new Error(file.name + ' does not declare ' + key.toUpperCase() + '.');
-          }
-          if (entry.id !== pin) throw new Error('Fingerprint mismatch for ' + file.name + '.');
-          await writeModelFiles([entry]);
-          show('Exact match saved · ' + entry.filename);
+    async function attach({setup, pins}, selected, saved) {
+      try {
+        const current = new Map(pins).get(key);
+        const next = current ? pinnedSource(setup, key, current) : null;
+        showSource(next);
+        if (current !== pin) {
+          pin = current;
+          button.hidden = !pin;
+          show(pin ? 'Fingerprint changed. Choose an attachment action for the current pin.' : 'This model is no longer pinned.');
+          return;
+        }
+        const existing = saved?.get(pin);
+        if (existing?.declarations.some((model) => model.key === key)) {
+          show('Already available · ' + existing.filename);
           button.hidden = true;
           showSource(null);
-        } catch (error) {
-          show(error.message + (selected ? '' : ' Use Attach file or ZIP to select a local file.'));
+          return;
         }
+        let file = selected;
+        if (!file) {
+          if (!next) throw new Error('No active download source. Use Attach file or ZIP.');
+          show('Downloading ' + next.filename + '…');
+          file = await downloadModelFile(next.url, next.filename, next.archive === true);
+        } else if (isModelZip(file)) {
+          if (next?.archive !== true) throw new Error('No ZIP entry is configured for this pin. Select the extracted model file.');
+          file = await modelFileFromZip(file, next.filename);
+        }
+        const entry = await modelFileRecord(file.name, await file.text());
+        if (!entry.declarations.some((model) => model.key === key)) {
+          throw new Error(file.name + ' does not declare ' + key.toUpperCase() + '.');
+        }
+        if (entry.id !== pin) throw new Error('Fingerprint mismatch for ' + file.name + '.');
+        await writeModelFiles([entry]);
+        saved?.set(entry.id, entry);
+        show('Exact match saved · ' + entry.filename);
+        button.hidden = true;
+        showSource(null);
+      } catch (error) {
+        show(error.message + (selected ? '' : ' Use Attach file or ZIP to select a local file.'));
+      }
+    }
+
+
+    function attachOne(selected) {
+      void perform(async () => {
+        try {
+          await attach(await fetchPinnedSetup(setupUrl), selected);
+        } catch (error) {
+          show(error.message);
+        }
+        updateBulk();
         return '';
       });
     }
@@ -138,11 +155,11 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     input.onchange = () => {
       const selected = input.files[0];
       input.value = '';
-      if (selected) attach(selected);
+      if (selected) attachOne(selected);
     };
-    download.onclick = () => attach();
+    download.onclick = () => attachOne();
     line.append(' ', button, input, ' ', download, ' ', link);
-    return line;
+    return {line, attach, canDownload: () => !download.hidden};
   }
 
   function addRow({setupKey, folder, autoRescan}) {
@@ -204,10 +221,32 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       try {
         const results = await rescanSetup(folder, setup);
         const lines = document.createElement('ul');
-        for (const result of results) {
-          lines.append(scanResultLine(result, setup));
+        const bulk = document.createElement('button');
+        bulk.type = 'button';
+        bulk.textContent = 'Download and attach missing models';
+        const summary = document.createElement('div');
+        const items = results.map((result) => scanResultLine(result, setup, updateBulk));
+        function updateBulk() {
+          bulk.hidden = !items.some((item) => item.canDownload?.());
         }
-        scanResults.replaceChildren(lines);
+        bulk.onclick = () => void perform(async () => {
+          summary.textContent = 'Checking current setup pins…';
+          try {
+            const current = await fetchPinnedSetup(setup);
+            const saved = new Map((await listModelFiles()).map((file) => [file.id, file]));
+            for (const item of items) {
+              if (item.canDownload?.()) await item.attach(current, undefined, saved);
+            }
+            summary.textContent = 'Download check complete. See the results by pin.';
+          } catch (error) {
+            summary.textContent = 'Could not check downloads. ' + error.message;
+          }
+          updateBulk();
+          return '';
+        });
+        lines.append(...items.map(({line}) => line));
+        updateBulk();
+        scanResults.replaceChildren(bulk, summary, lines);
       } catch (error) {
         scanResults.textContent = 'Could not complete the model scan. ' + error.message;
       }
