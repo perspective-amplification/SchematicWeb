@@ -25,12 +25,19 @@ async function fetchPinnedSetup(setupUrl) {
   return {setup, pins};
 }
 
+const savedModelFiles = async () => new Map((await listModelFiles()).map((file) => [file.id, file]));
+
+function savedPinnedModel(saved, key, pin) {
+  const file = saved?.get(pin);
+  return file?.declarations.some((model) => model.key === key) ? file : undefined;
+}
+
 async function matchSetupModels(setupUrl, readCandidates, reportUnused = false) {
   const {setup, pins} = await fetchPinnedSetup(setupUrl);
   if (!pins.length) return [{message: 'This setup has no pinned models.'}];
 
-  const saved = new Map((await listModelFiles()).map((file) => [file.id, file]));
-  const available = new Map(pins.filter(([key, pin]) => saved.get(pin)?.declarations.some((model) => model.key === key))
+  const saved = await savedModelFiles();
+  const available = new Map(pins.filter(([key, pin]) => savedPinnedModel(saved, key, pin))
     .map(([key, pin]) => [key, saved.get(pin).filename]));
   const pending = pins.filter(([key]) => !available.has(key)).map(([key, pin]) => [key, pin, pinnedSource(setup, key, pin)]);
   const exact = new Map();
@@ -61,7 +68,8 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   button.hidden = typeof window.showDirectoryPicker !== 'function';
   const list = dialog.querySelector('ul');
   const rescanAll = dialog.querySelector('#rescan-all-model-folders');
-  const rowScans = [];
+  const downloadAll = dialog.querySelector('#download-all-model-folders');
+  const rowActions = [];
   const status = dialog.querySelector('[role=status]');
   let busy = false;
 
@@ -110,8 +118,8 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
           show(pin ? 'Fingerprint changed. Choose an attachment action for the current pin.' : 'This model is no longer pinned.');
           return;
         }
-        const existing = saved?.get(pin);
-        if (existing?.declarations.some((model) => model.key === key)) {
+        const existing = savedPinnedModel(saved, key, pin);
+        if (existing) {
           show('Already available · ' + existing.filename);
           button.hidden = true;
           showSource(null);
@@ -245,15 +253,20 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       function updateBulk() {
         bulk.hidden = !items.some((item) => item.canDownload?.());
       }
+      async function downloadMissing(current, saved) {
+        for (const item of items) {
+          if (item.canDownload?.()) await item.attach(current, undefined, saved);
+        }
+        summary.textContent = 'Download check complete. See the results by pin.';
+        updateBulk();
+      }
+
       bulk.onclick = () => void perform(async () => {
         summary.textContent = 'Checking current setup pins…';
         try {
           const current = await fetchPinnedSetup(setup);
-          const saved = new Map((await listModelFiles()).map((file) => [file.id, file]));
-          for (const item of items) {
-            if (item.canDownload?.()) await item.attach(current, undefined, saved);
-          }
-          summary.textContent = 'Download check complete. See the results by pin.';
+          const saved = await savedModelFiles();
+          await downloadMissing(current, saved);
         } catch (error) {
           summary.textContent = 'Could not check downloads. ' + error.message;
         }
@@ -263,6 +276,24 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       lines.append(...items.map(({line}) => line));
       updateBulk();
       scanResults.replaceChildren(bulk, summary, lines);
+      return downloadMissing;
+    }
+
+    async function downloadRow(saved) {
+      scanResults.textContent = 'Checking current setup pins…';
+      try {
+        const current = await fetchPinnedSetup(setup);
+        const results = current.pins.map(([key, pin]) => {
+          const file = savedPinnedModel(saved, key, pin);
+          if (file) return {key, message: 'Already available · ' + file.filename};
+          const source = pinnedSource(current.setup, key, pin);
+          return {key, pin, source, message: source ? 'Missing.' : 'No active download. Attach file or ZIP manually.'};
+        });
+        if (results.length) await renderResults(results)(current, saved);
+        else scanResults.textContent = 'This setup has no pinned models.';
+      } catch (error) {
+        scanResults.textContent = 'Could not check downloads. ' + error.message;
+      }
     }
 
     const attachLocal = document.createElement('button');
@@ -441,13 +472,13 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     });
     row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, chooseFolder, localFolder, rememberLabel, scanResults);
     list.append(row);
-    rowScans.push(rescanRow);
+    rowActions.push({rescanRow, downloadRow});
   }
 
   async function refresh() {
     const folders = await listModelFolders();
     list.replaceChildren();
-    rowScans.length = 0;
+    rowActions.length = 0;
     for (const entry of folders) addRow(entry);
     return list.children.length ? '' : 'No runnable setups have a remembered folder.';
   }
@@ -455,7 +486,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   async function perform(action) {
     if (busy) return false;
     busy = true;
-    rescanAll.disabled = true;
+    rescanAll.disabled = downloadAll.disabled = true;
     for (const control of list.querySelectorAll('button, input')) control.disabled = true;
     try {
       status.textContent = await action();
@@ -465,19 +496,28 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       return false;
     } finally {
       busy = false;
-      rescanAll.disabled = !rowScans.length;
+      rescanAll.disabled = downloadAll.disabled = !rowActions.length;
       for (const control of list.querySelectorAll('button, input')) control.disabled = false;
     }
   }
 
   rescanAll.onclick = () => void perform(async () => {
     const counts = {ready: 0, unresolved: 0, skipped: 0, failed: 0};
-    for (const [index, scan] of rowScans.entries()) {
-      status.textContent = 'Checking setup ' + (index + 1) + ' of ' + rowScans.length + '…';
-      counts[await scan()]++;
+    for (const [index, {rescanRow}] of rowActions.entries()) {
+      status.textContent = 'Checking setup ' + (index + 1) + ' of ' + rowActions.length + '…';
+      counts[await rescanRow()]++;
     }
     return 'Rescan complete · ' + counts.ready + ' ready · ' + counts.unresolved + ' unresolved · ' +
       counts.skipped + ' skipped · ' + counts.failed + ' failed.';
+  });
+
+  downloadAll.onclick = () => void perform(async () => {
+    const saved = await savedModelFiles();
+    for (const [index, {downloadRow}] of rowActions.entries()) {
+      status.textContent = 'Checking downloads for setup ' + (index + 1) + ' of ' + rowActions.length + '…';
+      await downloadRow(saved);
+    }
+    return 'Download batch complete. See the results for each setup.';
   });
 
   button.onclick = () => {
