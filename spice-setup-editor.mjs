@@ -6,7 +6,7 @@ import { mappedDevice, readModels } from './mapped-spice.mjs';
 import { listModelFiles, modelFileRecord, modelLibraryBackup, resolveModelFiles, restoreModelLibraryBackup,
   writeModelFiles, readModelFolder, writeModelFolder, readAutoRescan, writeAutoRescan } from './spice-model-library.mjs';
 import { downloadModelFile, isModelZip, modelFileFromZip } from './spice-model-download.mjs';
-import { inspectPinnedModels, pinnedSource, readModelDirectory, validateModelPins } from './spice-pinned-model-scan.mjs';
+import { droppedModelEntries, inspectPinnedModels, pinnedSource, readDroppedModelDirectories, readModelDirectory, validateModelPins } from './spice-pinned-model-scan.mjs';
 import { sweepDefaults } from './spice-sweep.mjs';
 
 const sourceFields = [
@@ -696,9 +696,7 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
     event.preventDefault();
     if (attachLocal.disabled) return;
     const files = [...event.dataTransfer.files];
-    // Resolve entries while the drop's data store is readable.
-    const entries = [...event.dataTransfer.items].filter((item) => item.kind === 'file')
-      .map((item) => ({entry: item.webkitGetAsEntry?.(), file: item.getAsFile()}));
+    const entries = droppedModelEntries(event.dataTransfer);
     const hasFolder = entries.some(({entry}) => entry?.isDirectory);
     const row = event.target.closest('[data-model-pin]');
     if (!row) {
@@ -751,39 +749,10 @@ export function setupSpiceEditor(root, { getDocument, getSourceName, download, o
   }
 
   async function attachDroppedFolders(entries, remember, isCurrent) {
-    const files = [];
-    const skipped = [];
     batchStatus.hidden = false;
     batchStatus.textContent = 'Reading dropped folders…';
-
-    async function visit(entry, path) {
-      if (!isCurrent()) return;
-      try {
-        if (entry.isFile) {
-          const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
-          files.push({file, path});
-        } else if (entry.isDirectory) {
-          const reader = entry.createReader();
-          // A directory reader can return several batches before it is exhausted.
-          while (isCurrent()) {
-            const children = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
-            if (!children.length) break;
-            for (const child of children) await visit(child, path + '/' + child.name);
-          }
-        }
-      } catch {
-        skipped.push(path + ': could not read this item. Use Attach local files and ZIPs to select files directly.');
-      }
-    }
-
-    for (const {entry, file} of entries) {
-      if (!isCurrent()) return;
-      if (entry) await visit(entry, entry.name);
-      else if (file) files.push({file, path: file.name});
-      else skipped.push('Could not read a dropped item. Use Attach local files and ZIPs to select files directly.');
-    }
+    const {files, skipped} = await readDroppedModelDirectories(entries, isCurrent);
     if (!isCurrent()) return;
-    if (!files.length && !skipped.length) skipped.push('No files found in the dropped folders.');
     await attachLocalBatch(files, remember, isCurrent, skipped);
   }
 

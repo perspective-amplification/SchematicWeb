@@ -3,7 +3,7 @@
 
 import { listModelFiles, listModelFolders, modelFileRecord, writeAutoRescan, writeModelFiles, writeModelFolder } from './spice-model-library.mjs';
 import { downloadModelFile, isModelZip, modelFileFromZip } from './spice-model-download.mjs';
-import { inspectPinnedModels, pinnedSource, readModelDirectory, validateModelPins } from './spice-pinned-model-scan.mjs';
+import { droppedModelEntries, inspectPinnedModels, pinnedSource, readDroppedModelDirectories, readModelDirectory, validateModelPins } from './spice-pinned-model-scan.mjs';
 
 async function folderReadAccess(folder, restore = false) {
   try {
@@ -282,16 +282,28 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       row.classList.remove('is-file-drag-over');
       if (!event.dataTransfer?.types.includes('Files')) return;
       event.preventDefault();
-      attachBatch([...event.dataTransfer.files]);
+      if (busy) return;
+      const entries = droppedModelEntries(event.dataTransfer);
+      if (entries.some(({entry}) => entry?.isDirectory)) {
+        attachCandidates(() => readDroppedModelDirectories(entries));
+      } else if (event.dataTransfer.files.length) {
+        attachBatch([...event.dataTransfer.files]);
+      } else {
+        scanResults.textContent = 'Could not read the drop. Use Attach local files and ZIPs to select files directly.';
+      }
     });
 
     function attachBatch(selection) {
       if (busy || !selection.length) return;
       const files = selection.map((file) => ({file, path: file.name}));
+      attachCandidates(() => ({files, skipped: []}));
+    }
+
+    function attachCandidates(readCandidates) {
       void perform(async () => {
         scanResults.textContent = 'Checking local model files…';
         try {
-          renderResults(await matchSetupModels(setup, () => ({files, skipped: []}), true));
+          renderResults(await matchSetupModels(setup, readCandidates, true));
         } catch (error) {
           scanResults.textContent = 'Could not attach local models. ' + error.message;
         }

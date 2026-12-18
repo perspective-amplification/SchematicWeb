@@ -46,6 +46,46 @@ export async function readModelDirectory(handle, isCurrent = () => true) {
   return {files, skipped};
 }
 
+export function droppedModelEntries(dataTransfer) {
+  // Capture entries before the drop event's data store becomes inaccessible.
+  return [...dataTransfer.items].filter((item) => item.kind === 'file')
+    .map((item) => ({entry: item.webkitGetAsEntry?.(), file: item.getAsFile()}));
+}
+
+export async function readDroppedModelDirectories(entries, isCurrent = () => true) {
+  const files = [];
+  const skipped = [];
+
+  async function visit(entry, path) {
+    if (!isCurrent()) return;
+    try {
+      if (entry.isFile) {
+        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+        files.push({file, path});
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        // A directory reader can return several batches before it is exhausted.
+        while (isCurrent()) {
+          const children = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+          if (!children.length) break;
+          for (const child of children) await visit(child, path + '/' + child.name);
+        }
+      }
+    } catch {
+      skipped.push(path + ': could not read this item. Use Attach local files and ZIPs to select files directly.');
+    }
+  }
+
+  for (const {entry, file} of entries) {
+    if (!isCurrent()) break;
+    if (entry) await visit(entry, entry.name);
+    else if (file) files.push({file, path: file.name});
+    else skipped.push('Could not read a dropped item. Use Attach local files and ZIPs to select files directly.');
+  }
+  if (!files.length && !skipped.length) skipped.push('No files found in the dropped folders.');
+  return {files, skipped};
+}
+
 export async function inspectPinnedModels(files, pins, {isCurrent = () => true, onMatch, skipped, reportUnused = false}) {
   const archives = new Set(pins.map(([, , source]) => source)
     .filter((source) => source?.archive === true).map(({filename}) => filename));
