@@ -1,8 +1,8 @@
 # SchematicWeb roadmap
 
-The [prototype](docs/design/prototype-plan.md) and the first four stages are implemented locally. The [editor design](docs/design/editor.md) records the current behaviour and verification.
+The [prototype](docs/design/prototype-plan.md), editor migration stages and Stage 5 browser and performance pilot are complete. SchematicWeb is published on [GitHub Pages](https://perspective-amplification.github.io/SchematicWeb/). The current release is [v1.48.0](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.48.0), tagged at `8012b64`.
 
-Keep the prototype's static deployment model. Ship HTML, CSS, native JavaScript modules, SVG and symbol data. Use browser APIs for editing, file exchange and local recovery. Development checks may use Node's built-in test runner and a static server. A released copy should run from ordinary static hosting without an application server, npm install, bundling, Qt or WebAssembly.
+The editor ships as static HTML, CSS, native JavaScript modules, SVG and symbol data. It runs without an application server, package installation, bundling or Qt. The optional SPICE runner uses ngspice WASM. The [editor design](docs/design/editor.md) records current behaviour and verification.
 
 Use the existing Qt editor and CLI as reference implementations during migration. Take one stage at a time and review its acceptance results before expanding the scope. The [Qt user guide](https://github.com/perspective-amplification/schematic/blob/main/docs/user-guide.md), [file format](https://github.com/perspective-amplification/schematic/blob/main/docs/file-format.md) and [design decisions](https://github.com/perspective-amplification/schematic/blob/main/DECISIONS.md) define the starting behaviour.
 
@@ -53,38 +53,18 @@ Use the existing Qt editor and CLI as reference implementations during migration
 
 ## 5. Pilot and switch
 
-Run a full authoring and publishing cycle in desktop Chromium and Firefox. Include native Safari if it is a launch target. Use built-in Node tests for format, topology and export geometry, plus a short browser checklist for actual pointer, keyboard, download, storage and SVG behaviour. Measure load, drag preview and undo on a representative large drawing.
+The [Stage 5 pilot report](docs/design/stage-5-pilot.md) records the completed Chrome and Firefox checks using the RC example, Gargleblaster and the complete Vortex Drive drawing.
 
-Release the static app in parallel with Qt. Switch the default editor after you have created and revised a real drawing in SchematicWeb, exported it for publication, and reopened a web-written copy in Qt. Keep the final Qt package and an earlier static release available during the pilot. Track the command-line decision independently of the editor switch.
+- RC exercised editing, undo and redo, v15 reopening in Qt, browser recovery, and custom library backup and restore.
+- Gargleblaster exercised Standard and Hand-drawn SVG export at publication size, including font fallback.
+- Vortex Drive met all three performance targets in both browsers. The first-selection canvas shift was fixed and retested in Chrome and Firefox.
 
-### Pilot sequence
+SchematicWeb has been released alongside Qt on a stable HTTPS origin. The maintainer confirmed that the v15 round trip worked in both editors and that the Save workflow was suitable for routine use. Qt remains available for interoperability and `schematic-cli` remains the batch exporter.
 
-1. **Pin a candidate and establish the baseline.** Use the Stage 4 commit as the starting point. Run `node --test`. Keep the RC example as a quick smoke test and use Gargleblaster as the known publishing reference. Use a copy of Vortex Drive's complete schematic for the larger-drawing check. Record the candidate commit, Qt version, browser versions and machine.
-2. **Test desktop Chrome or Edge and Firefox.** In each browser, use an ordinary profile for authoring and a clean profile for portability. Exercise placement, wiring, group layout, undo/redo, keyboard and clipboard behaviour, v15 download and reopen, draft recovery after reload, and custom library backup and restore. Test two tabs on the same origin and a failed storage write. Compare terminal connections, junctions and embedded symbols in Qt. At the published drawing size, inspect both SVG styles for clipping, label and note readability, crossings and fills. Record how the SVG looks with the chosen font and with fallback.
-3. **Measure the larger drawing.** Record local-file open to visible canvas, pointer-to-preview time during a connected drag, and undo to visible update. Use five opens and at least ten drag and undo samples per browser on the same machine. Proposed gates are a median open under two seconds, a 95th-percentile drag update under 33 ms and a median undo under 100 ms. Record the actual timings even if a gate needs revisiting.
-4. **Run one real authoring and publication cycle.** Choose an upcoming pedal schematic or a standalone circuit sheet you intend to publish. Start the drawing in SchematicWeb, revise it in a second session, and publish from an exported SVG after comparing it with Qt at its intended size. Reopen the web-written v15 project in Qt as the fallback check. Record any return to Qt and why. Assess same-file Save and Recent Files against this workflow.
-5. **Release alongside Qt, then decide.** Confirm a single stable HTTPS origin before inviting routine use. Propose the existing organisation's GitHub Pages setup if suitable. Publish only the static assets, with no build step or runtime packages. Keep the previous static release and a known-good Qt package available. Roll back by redeploying the prior static files on the same origin. Before a planned origin change, download projects and back up custom symbols. Continue using `schematic-cli` for batch export.
+The pilot report leaves a complete real-drawing publication cycle and native OS clipboard permission checks open. Record those separately when exercised.
 
-### Switch criteria
+## Current release
 
-Make SchematicWeb the default only after both desktop browser checks and the real publishing cycle pass, the larger drawing meets the agreed performance gates, and a web-saved project reopens in Qt with its expected connectivity and artwork. Treat lost edits, changed electrical connections, unreadable exports and broken Qt round trips as blockers. Record any accepted differences, particularly font fallback and the download-based file workflow. Keep Qt available while the pilot runs.
+[v1.48.0](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.48.0) adds one-time model folder scans and optional remembered-folder replacement for selected setup rows. Clean Chrome verification covered two rows, replacement of only the selected row, and reopening VPA Core with the replacement folder and all four verified models. [Runnable VPA Core setup](https://perspective-amplification.github.io/SchematicWeb/?file=examples%2FVPACore.schematic&setup=examples%2Fvpa-core.spice.json)
 
-### Pilot decisions for approval
-
-- Confirm the real drawing or circuit sheet to author and publish. Use RC, Gargleblaster and the complete Vortex Drive drawing as the proposed checks.
-- Confirm desktop Chromium and Firefox as the pilot targets. Add native Safari only if it is a launch target.
-- Confirm the performance gates and the stable HTTPS origin before deployment. Agree which file conveniences, if any, would block the switch.
-
-### Editor refinements before release
-
-The maintainer reports that the web and Qt round trip works and the download-based save workflow is comfortable. Review three canvas interaction refinements before publishing.
-
-- **Toolbar.** Group file, editing and view actions. Use icons for recognisable actions, with accessible names and tooltips on hover and keyboard focus. Keep text where it identifies an action more clearly. Use the existing Perspective tokens and preserve active, disabled and focus states.
-- **Symbol palette.** Replace the placement dropdown with a searchable, categorised palette of symbol thumbnails. Use the existing renderer and unified registry, including custom and document-local symbols and the existing visibility rules. Click a tile, then click the canvas to place it, or drag the tile directly. Keep Manage symbols in the panel and keep the panel's scrolling independent of the canvas.
-- **Right-button pan.** Drag with the right mouse button anywhere on the canvas to pan, including over symbols and wires. Keep middle-button panning. Use a drag threshold and keep panning from editing, selecting or finishing a wire. Shift+right-click leaves the browser menu available on browsers that open it on button-down.
-
-The symbol palette and right-button pan are implemented locally. Chrome and Firefox checks covered RC placement, a document-local symbol drop, right-drag over the drawing and during wire mode, and first-selection viewport stability on the complete Vortex Drive drawing. Toolbar icons and tooltips can follow the first release.
-
-## Next approval
-
-Review and approve the Stage 5 pilot scope before implementation. Keep v15 as the shared write format through the pilot. Review any future format change, choice of public recovery origin, or decision to retire the Qt CLI separately.
+Version tags deploy automatically to GitHub Pages. Deployments from `main` are manual.
