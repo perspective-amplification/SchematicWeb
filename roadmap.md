@@ -61,7 +61,7 @@ The [Stage 5 pilot report](docs/design/stage-5-pilot.md) records the completed C
 
 SchematicWeb is now the default editor for `.schematic` files. The maintainer confirmed that the v15 round trip worked in both editors and that the Save workflow was suitable for routine use. The Qt desktop app is deprecated, and existing desktop releases remain available for interoperability. The `schematic-cli` tool remains available for batch SVG export. [Qt desktop deprecation](https://github.com/perspective-amplification/schematic/pull/1)
 
-The pilot report leaves a complete real-drawing publication cycle and native OS clipboard permission checks open. Record those separately when exercised.
+The pilot follow-up verified editing, saving and reopening a real Gargleblaster drawing and staging both SVG styles in a local publication proof. Public publication and native clipboard permission prompts in Chrome and Firefox remain open. [Pilot follow-up](docs/design/stage-5-pilot.md#publication-proof-and-clipboard-follow-up)
 
 ## Current release
 

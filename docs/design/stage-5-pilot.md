@@ -32,3 +32,11 @@ The steady-state timings met all three targets. First selection exposed a separa
 The canvas, inspector and status area now have bounded heights. In Chrome 158 and Firefox 162, tested with the complete Vortex Drive drawing at 1384 × 847 and 600 × 820 CSS pixels, the first press on C1 changed its screen position by 0 px and left the canvas bounds and transform unchanged. The same gesture moved C1 from (250, 100) to (270, 100) in scene units. Undo and inspector scrolling also left the viewport unchanged.
 
 The real drawing, production origin and the decision to switch defaults remain for review. The pilot did not publish a release or change the original drawings.
+
+## Publication proof and clipboard follow-up
+
+18 December 2026. A copy of the Gargleblaster source drawing was edited in SchematicWeb in a clean Chrome profile by adding a publication title note. The v15 save reopened after browser navigation, and the note survived. The saved components, wires, nodes and symbol definitions matched the pre-edit save. The Qt CLI reopened that edited file and exported the title note to SVG.
+
+The reopened drawing exported both Standard and Hand-drawn SVG. Each produced 53 editable text elements, including the new note. A local publication proof placed both SVGs at 921 CSS pixels and checked that the artwork bounds fit their SVG viewboxes. The proof was staged locally. Public publication remains unverified.
+
+Isolated Chrome and Firefox windows opened the drawing for native clipboard checks. Computer Use stopped before the Paste action because it could not enforce browser URL policy on the Windows browser. Native clipboard prompt behaviour remains unverified in both browsers.
