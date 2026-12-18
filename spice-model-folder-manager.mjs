@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 Oliver Gardiner
 
-import { listModelFiles, listModelFolders, writeAutoRescan, writeModelFiles, writeModelFolder } from './spice-model-library.mjs';
+import { listModelFiles, listModelFolders, modelFileRecord, writeAutoRescan, writeModelFiles, writeModelFolder } from './spice-model-library.mjs';
+import { isModelZip, modelFileFromZip } from './spice-model-download.mjs';
 import { inspectPinnedModels, pinnedSource, readModelDirectory, validateModelPins } from './spice-pinned-model-scan.mjs';
 
 async function folderReadAccess(folder, restore = false) {
@@ -16,12 +17,17 @@ async function folderReadAccess(folder, restore = false) {
   return 'Unavailable';
 }
 
-async function rescanSetup(folder, setupUrl) {
+async function fetchPinnedSetup(setupUrl) {
   const response = await fetch(setupUrl, {credentials: 'omit', redirect: 'error', cache: 'no-store'});
   if (!response.ok) throw new Error('The setup file returned HTTP ' + response.status + '.');
   const setup = JSON.parse((await response.text()).replace(/^\uFEFF/, ''));
   const pins = validateModelPins(setup);
-  if (!pins.length) return ['This setup has no pinned models.'];
+  return {setup, pins};
+}
+
+async function rescanSetup(folder, setupUrl) {
+  const {setup, pins} = await fetchPinnedSetup(setupUrl);
+  if (!pins.length) return [{message: 'This setup has no pinned models.'}];
 
   const saved = new Map((await listModelFiles()).map((file) => [file.id, file]));
   const available = new Map(pins.filter(([key, pin]) => saved.get(pin)?.declarations.some((model) => model.key === key))
@@ -43,12 +49,11 @@ async function rescanSetup(folder, setupUrl) {
     if (exact.size) await writeModelFiles([...new Map([...exact.values()].map(({entry}) => [entry.id, entry])).values()]);
   }
 
-  return [...pins.map(([key]) => {
-    const label = key.toUpperCase() + ' · ';
-    if (available.has(key)) return label + 'Already available · ' + available.get(key);
-    if (exact.has(key)) return label + 'Exact match saved · ' + exact.get(key).path;
-    return label + (issues.get(key) ?? 'Missing from remembered folder.');
-  }), ...skipped];
+  return [...pins.map(([key, pin]) => {
+    if (available.has(key)) return {key, message: 'Already available · ' + available.get(key)};
+    if (exact.has(key)) return {key, message: 'Exact match saved · ' + exact.get(key).path};
+    return {key, pin, message: issues.get(key) ?? 'Missing from remembered folder.'};
+  }), ...skipped.map((message) => ({message}))];
 }
 
 export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
@@ -56,6 +61,60 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   const list = dialog.querySelector('ul');
   const status = dialog.querySelector('[role=status]');
   let busy = false;
+
+  function scanResultLine({key, pin, message}, setupUrl) {
+    const line = document.createElement('li');
+    const feedback = document.createElement('span');
+    const show = (text) => { feedback.textContent = key ? key.toUpperCase() + ' · ' + text : text; };
+    show(message);
+    line.append(feedback);
+    if (!pin) return line;
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Attach file or ZIP';
+    button.setAttribute('aria-label', 'Attach file or ZIP for ' + key.toUpperCase());
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.hidden = true;
+    button.onclick = () => input.click();
+    input.onchange = () => {
+      const selected = input.files[0];
+      input.value = '';
+      if (!selected) return;
+      void perform(async () => {
+        try {
+          const {setup, pins} = await fetchPinnedSetup(setupUrl);
+          const current = new Map(pins).get(key);
+          if (current !== pin) {
+            pin = current;
+            button.hidden = !pin;
+            show(pin ? 'Fingerprint changed. Select a file for the current pin.' : 'This model is no longer pinned.');
+            return '';
+          }
+          let file = selected;
+          if (isModelZip(file)) {
+            const source = pinnedSource(setup, key, pin);
+            if (source?.archive !== true) throw new Error('No ZIP entry is configured for this pin. Select the extracted model file.');
+            file = await modelFileFromZip(file, source.filename);
+          }
+          const entry = await modelFileRecord(file.name, await file.text());
+          if (!entry.declarations.some((model) => model.key === key)) {
+            throw new Error(file.name + ' does not declare ' + key.toUpperCase() + '.');
+          }
+          if (entry.id !== pin) throw new Error('Fingerprint mismatch for ' + file.name + '.');
+          await writeModelFiles([entry]);
+          show('Exact match saved · ' + entry.filename);
+          button.hidden = true;
+        } catch (error) {
+          show(error.message);
+        }
+        return '';
+      });
+    };
+    line.append(' ', button, input);
+    return line;
+  }
 
   function addRow({setupKey, folder, autoRescan}) {
     let drawing, setup;
@@ -117,9 +176,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
         const results = await rescanSetup(folder, setup);
         const lines = document.createElement('ul');
         for (const result of results) {
-          const line = document.createElement('li');
-          line.textContent = result;
-          lines.append(line);
+          lines.append(scanResultLine(result, setup));
         }
         scanResults.replaceChildren(lines);
       } catch (error) {
