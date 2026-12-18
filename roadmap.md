@@ -4,7 +4,7 @@ The [prototype](docs/design/prototype-plan.md), editor migration stages and Stag
 
 The editor ships as static HTML, CSS, native JavaScript modules, SVG and symbol data. It runs without an application server, package installation, bundling or Qt. The optional SPICE runner uses ngspice WASM. The [editor design](docs/design/editor.md) records current behaviour and verification.
 
-The completed migration used the Qt editor and CLI as reference implementations. The [Qt user guide](https://github.com/perspective-amplification/schematic/blob/main/docs/user-guide.md), [file format](https://github.com/perspective-amplification/schematic/blob/main/docs/file-format.md) and [design decisions](https://github.com/perspective-amplification/schematic/blob/main/DECISIONS.md) document the original desktop behaviour.
+No further migration work is scheduled. The stage plans below record the completed migration, which used the Qt editor and CLI as reference implementations. The [Qt user guide](https://github.com/perspective-amplification/schematic/blob/main/docs/user-guide.md), [file format](https://github.com/perspective-amplification/schematic/blob/main/docs/file-format.md) and [design decisions](https://github.com/perspective-amplification/schematic/blob/main/DECISIONS.md) document the original desktop behaviour.
 
 ## 1. Open existing drawings safely
 
@@ -25,7 +25,7 @@ The completed migration used the Qt editor and CLI as reference implementations.
 ## 3. Replace layout and publishing workflows
 
 - Add group and directional box selection, group transforms, topology-preserving copy/cut/paste, editable reference and custom properties, movable property blocks and text notes with wrapping and resize handles. Provide canvas and text-field shortcuts with the appropriate focus behaviour.
-- Use one drawing renderer for the editor and standalone SVG. Bring over Standard and Hand-drawn output, configurable fonts and sizes, and editable SVG text. Review font embedding explicitly because canvas appearance, installed fonts and portable export are different concerns. Use transparent bounds and the current export margin.
+- Use one drawing renderer for the editor and standalone SVG. Bring over Standard and Hand-drawn output, configurable fonts and sizes, and editable SVG text. Use transparent bounds and the current export margin.
 - Test the drawing you actually publish at its usual output size. Compare labels, wrapping, wire crossings, fills and junction dots visually. Record any acceptable text metric or styling differences.
 
 **Done when** you can revise a publication drawing end to end and use the web SVG in the same publishing workflow. Undoing and reopening the project should preserve the layout you accepted.
@@ -33,8 +33,7 @@ The completed migration used the Qt editor and CLI as reference implementations.
 ## 4. Replace library authoring and finish the file workflow
 
 - Support the current restricted SVG import/export profile and metadata sidecar, terminal placement and layouts, a writable custom library, and the embedded-symbol conflict choices. Use the same lookup and validation for bundled, imported and document-local symbols. Treat imported SVG as artwork data and generate fresh SVG from validated primitives.
-- Give the browser-local library explicit backup and restore. Make any same-file Save or recent-file conveniences optional enhancements to the tested download/open workflow. Verify recovery in ordinary browser profiles, with blocked or full storage, and with concurrent tabs.
-- Decide explicitly how existing `schematic-cli` automation will be supported. If batch export is required, scope a separate Node built-ins entry point and prove it can share layout and SVG output with the editor. Until that path is verified, keep the Qt CLI available for users who depend on it.
+- Give the browser-local library explicit backup and restore. Verify recovery in ordinary browser profiles, with blocked or full storage, and with concurrent tabs.
 
 **Done when** an imported custom symbol survives a library backup and restore and a document containing it opens correctly in a clean browser profile and in Qt. Record which desktop and CLI conveniences have an equivalent and which you approve as exceptions.
 
@@ -45,11 +44,11 @@ The completed migration used the Qt editor and CLI as reference implementations.
 3. **Review symbols when opening a project.** Use embedded definitions by default. Offer to add missing symbols to the writable library. For compatible differences, offer to keep the document's copy, adopt the library copy for this document, or explicitly update the library. For different terminal signatures, keep the embedded definition and explain why. Review the batch before applying any updates. Validate the candidate document and all library changes before committing. Keep the current drawing and library intact on cancellation or a failed write. Apply the same conflict rules to layout alternatives as to placed symbols. Keep writing v15.
 4. **Verify the round trip and file workflow.** Create a new test ID from a Qt Grid 10 template, import it, edit its metadata and origin, then place and wire it in a copy of the RC example. Export its SVG and sidecar and re-import them in Qt. Download the drawing and open it in Qt and a clean browser profile before restoring the library backup. Confirm that artwork, terminal identities, junctions and layout alternatives survive. Then restore the backup and confirm the custom symbol is available for fresh placement. Exercise compatible and incompatible conflicts, cancellation, blocked or full storage, and overlapping writes from two tabs. Confirm the previous library and recovery draft are still available after a failed write.
 
-### Decisions for approval
+### Stage 4 decisions
 
-- Use IndexedDB for the library and a versioned JSON file for backup. Keep the existing browser recovery draft and explicit project downloads. Same-file Save and Recent Files can be assessed during the pilot.
+- Use IndexedDB for the library and a versioned JSON file for backup. Keep the existing browser recovery draft and explicit project downloads.
 - Keep Qt’s symbol sidecar and v15 project interoperability. Retain hand-authored sources in the library backup and use canonical exports when a definition comes from an embedded snapshot.
-- Keep `schematic-cli` as the supported batch exporter for this stage. Scope a dependency-free replacement separately if the pilot shows a need.
+- Keep `schematic-cli` as the supported batch SVG exporter.
 
 ## 5. Pilot and switch
 
@@ -70,3 +69,11 @@ The pilot follow-up verified editing, saving and reopening a real Gargleblaster 
 [v1.49.0](https://github.com/perspective-amplification/SchematicWeb/releases/tag/v1.49.0) marks the completed switch to SchematicWeb. The release records the successful Stage 5 pilot, including the live Gargleblaster SVG publication and the manual clipboard prompt checks in Chrome and Firefox.
 
 Version tags deploy automatically to GitHub Pages. Deployments from `main` are manual.
+
+## Parked improvements
+
+Revisit these ideas only if day-to-day use shows a concrete need.
+
+- Same-file Save and Recent Files. The download-and-open workflow passed the pilot.
+- Font embedding for portable SVG exports. Current exports preserve editable text.
+- A batch SVG exporter that shares SchematicWeb’s renderer. The existing `schematic-cli` covers batch export.
