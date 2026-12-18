@@ -527,7 +527,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   allFiles.onchange = () => {
     const files = [...allFiles.files];
     allFiles.value = '';
-    attachAcrossSetups(files);
+    attachFilesAcrossSetups(files);
   };
   dropAll.addEventListener('dragover', (event) => {
     if (!event.dataTransfer?.types.includes('Files')) return;
@@ -540,21 +540,38 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     dropAll.classList.remove('is-file-drag-over');
     if (!event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
-    attachAcrossSetups([...event.dataTransfer.files]);
+    if (attachAll.disabled) return;
+    const entries = droppedModelEntries(event.dataTransfer);
+    if (entries.some(({entry}) => entry?.isDirectory)) {
+      attachAcrossSetups(() => readDroppedModelDirectories(entries));
+    } else if (event.dataTransfer.files.length) {
+      attachFilesAcrossSetups([...event.dataTransfer.files]);
+    } else {
+      status.textContent = 'Could not read the drop. Use Attach local files and ZIPs for all setups.';
+    }
   });
 
-  function attachAcrossSetups(selection) {
-    if (attachAll.disabled || !selection.length) return;
+  function attachFilesAcrossSetups(selection) {
+    if (!selection.length) return;
     const files = selection.map((file) => ({file, path: file.name}));
+    attachAcrossSetups(() => ({files, skipped: []}));
+  }
+
+  function attachAcrossSetups(readCandidates) {
+    if (attachAll.disabled) return;
     void perform(async () => {
+      status.textContent = 'Reading local model files…';
+      const {files, skipped} = await readCandidates();
+      if (!files.length) return skipped.join(' ') || 'No local model files found.';
       const handled = new Set();
       for (const [index, {checkCandidates}] of rowActions.entries()) {
         status.textContent = 'Checking local files for setup ' + (index + 1) + ' of ' + rowActions.length + '…';
         await checkCandidates(() => ({files, skipped: []}), handled);
       }
       const unused = [...new Set(files.filter(({file}) => !handled.has(file)).map(({path}) => path))];
-      return 'Local attachment complete. See the results for each setup.' +
-        (unused.length ? ' No matching pin found for: ' + unused.join(', ') + '.' : '');
+      const summary = ['Local attachment complete. See the results for each setup.', ...skipped];
+      if (unused.length) summary.push('No matching pin found for: ' + unused.join(', ') + '.');
+      return summary.join(' ');
     });
   }
 
