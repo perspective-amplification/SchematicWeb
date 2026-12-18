@@ -191,6 +191,12 @@
     <input id="attach-all-model-files" type="file" multiple hidden>
     <button id="choose-all-model-folders" type="button" hidden disabled>Choose model folder for all setups</button>
     <input id="all-model-folder" type="file" webkitdirectory multiple hidden>
+    <div id="selected-model-folders" hidden>
+      <button id="choose-selected-model-folder" type="button" disabled>Choose model folder for selected setups</button>
+      <label><input id="remember-selected-model-folder" type="checkbox" disabled> Remember this folder for selected setups</label>
+      <span id="selected-model-folder-count" aria-live="polite"></span>
+      <input id="selected-model-folder" type="file" webkitdirectory multiple hidden>
+    </div>
     <p id="drop-all-model-files">Drop model files, ZIPs and folders here for all setups.</p>
     <ul></ul>
     <p role="status"></p>

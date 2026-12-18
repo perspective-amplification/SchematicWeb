@@ -73,6 +73,13 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   const allFiles = dialog.querySelector('#attach-all-model-files');
   const chooseAllFolders = dialog.querySelector('#choose-all-model-folders');
   const allFolder = dialog.querySelector('#all-model-folder');
+  const selectedControls = dialog.querySelector('#selected-model-folders');
+  const chooseSelectedFolder = dialog.querySelector('#choose-selected-model-folder');
+  const rememberSelectedFolder = dialog.querySelector('#remember-selected-model-folder');
+  const selectionCount = dialog.querySelector('#selected-model-folder-count');
+  const selectedFolder = dialog.querySelector('#selected-model-folder');
+  selectedControls.hidden = !('webkitdirectory' in selectedFolder);
+  let pickerRows = [];
   chooseAllFolders.hidden = !('webkitdirectory' in allFolder);
   const dropAll = dialog.querySelector('#drop-all-model-files');
   const rowActions = [];
@@ -345,14 +352,18 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     async function rememberDroppedOrSelectedFolder(selected) {
       rememberSelection.checked = false;
       try {
-        await writeModelFolder(selected, setupKey);
-        folder = selected;
-        name.textContent = 'Folder: ' + folder.name;
-        showReadAccess(await folderReadAccess(folder));
+        await saveFolder(selected);
         return 'Remembered folder updated.';
       } catch {
         return 'Could not save the folder association. Use Choose model folder to try again.';
       }
+    }
+
+    async function saveFolder(selected) {
+      await writeModelFolder(selected, setupKey);
+      folder = selected;
+      name.textContent = 'Folder: ' + folder.name;
+      showReadAccess(await folderReadAccess(folder));
     }
 
     localFolder.onchange = () => {
@@ -476,9 +487,15 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       await refresh();
       return 'Folder forgotten.';
     });
-    row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, chooseFolder, localFolder, rememberLabel, scanResults);
+    const selection = document.createElement('input');
+    selection.type = 'checkbox';
+    const selectionLabel = document.createElement('label');
+    selectionLabel.hidden = selectedControls.hidden;
+    selectionLabel.append(selection, ' Select setup for folder scan');
+    selection.onchange = updateSelection;
+    row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, chooseFolder, localFolder, rememberLabel, selectionLabel, scanResults);
     list.append(row);
-    rowActions.push({rescanRow, downloadRow, checkCandidates});
+    rowActions.push({rescanRow, downloadRow, checkCandidates, selection, saveFolder, setup});
   }
 
   async function refresh() {
@@ -486,12 +503,14 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     list.replaceChildren();
     rowActions.length = 0;
     for (const entry of folders) addRow(entry);
+    updateSelection();
     return list.children.length ? '' : 'No runnable setups have a remembered folder.';
   }
 
   async function perform(action) {
     if (busy) return false;
     busy = true;
+    updateSelection();
     rescanAll.disabled = downloadAll.disabled = attachAll.disabled = chooseAllFolders.disabled = true;
     for (const control of list.querySelectorAll('button, input')) control.disabled = true;
     try {
@@ -502,6 +521,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       return false;
     } finally {
       busy = false;
+      updateSelection();
       rescanAll.disabled = downloadAll.disabled = attachAll.disabled = chooseAllFolders.disabled = !rowActions.length;
       for (const control of list.querySelectorAll('button, input')) control.disabled = false;
     }
@@ -532,6 +552,52 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     allFiles.value = '';
     attachFilesAcrossSetups(files);
   };
+  function updateSelection() {
+    const count = rowActions.filter(({selection}) => selection.checked).length;
+    chooseSelectedFolder.disabled = rememberSelectedFolder.disabled = busy || count === 0;
+    selectionCount.textContent = count + (count === 1 ? ' setup selected.' : ' setups selected.') +
+      (count && rememberSelectedFolder.checked ? ' Saved folders to replace: ' + count + '.' : '');
+  }
+
+  rememberSelectedFolder.onchange = updateSelection;
+  chooseSelectedFolder.onclick = () => {
+    const selectedRows = rowActions.filter(({selection}) => selection.checked);
+    if (!selectedRows.length) return;
+    if (!rememberSelectedFolder.checked) {
+      pickerRows = selectedRows;
+      selectedFolder.click();
+      return;
+    }
+    void perform(async () => {
+      const handle = await window.showDirectoryPicker({mode: 'read', id: 'schematicweb-models'});
+      rememberSelectedFolder.checked = false;
+      status.textContent = 'Reading selected folder…';
+      const candidates = await readModelDirectory(handle);
+      const failures = [];
+      for (const row of selectedRows) {
+        try {
+          await row.saveFolder(handle);
+        } catch {
+          failures.push(row.setup.pathname);
+        }
+      }
+      const summary = await attachToRows(candidates, selectedRows);
+      return summary + (failures.length
+        ? ' Could not remember the folder for: ' + failures.join(', ') + '.'
+        : ' Remembered folder updated for ' + selectedRows.length + (selectedRows.length === 1 ? ' setup.' : ' setups.'));
+    });
+  };
+  selectedFolder.oncancel = () => { pickerRows = []; };
+  selectedFolder.onchange = () => {
+    const files = [...selectedFolder.files].map((file) => ({file, path: file.webkitRelativePath || file.name}));
+    const selectedRows = pickerRows;
+    selectedFolder.value = '';
+    pickerRows = [];
+    if (files.length && selectedRows.length) {
+      void perform(() => attachToRows({files, skipped: []}, selectedRows));
+    }
+  };
+
   chooseAllFolders.onclick = () => allFolder.click();
   allFolder.onchange = () => {
     const files = [...allFolder.files];
@@ -570,18 +636,21 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     if (attachAll.disabled) return;
     void perform(async () => {
       status.textContent = 'Reading local model files…';
-      const {files, skipped} = await readCandidates();
-      if (!files.length) return skipped.join(' ') || 'No local model files found.';
-      const handled = new Set();
-      for (const [index, {checkCandidates}] of rowActions.entries()) {
-        status.textContent = 'Checking local files for setup ' + (index + 1) + ' of ' + rowActions.length + '…';
-        await checkCandidates(() => ({files, skipped: []}), handled);
-      }
-      const unused = [...new Set(files.filter(({file}) => !handled.has(file)).map(({path}) => path))];
-      const summary = ['Local attachment complete. See the results for each setup.', ...skipped];
-      if (unused.length) summary.push('No matching pin found for: ' + unused.join(', ') + '.');
-      return summary.join(' ');
+      return attachToRows(await readCandidates(), rowActions);
     });
+  }
+
+  async function attachToRows({files, skipped}, rows) {
+    if (!files.length) return skipped.join(' ') || 'No local model files found.';
+    const handled = new Set();
+    for (const [index, {checkCandidates}] of rows.entries()) {
+      status.textContent = 'Checking local files for setup ' + (index + 1) + ' of ' + rows.length + '…';
+      await checkCandidates(() => ({files, skipped: []}), handled);
+    }
+    const unused = [...new Set(files.filter(({file}) => !handled.has(file)).map(({path}) => path))];
+    const summary = ['Local attachment complete. See the results for each setup.', ...skipped];
+    if (unused.length) summary.push('No matching pin found for: ' + unused.join(', ') + '.');
+    return summary.join(' ');
   }
 
   button.onclick = () => {
