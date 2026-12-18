@@ -71,6 +71,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   const downloadAll = dialog.querySelector('#download-all-model-folders');
   const attachAll = dialog.querySelector('#attach-all-model-folders');
   const allFiles = dialog.querySelector('#attach-all-model-files');
+  const dropAll = dialog.querySelector('#drop-all-model-files');
   const rowActions = [];
   const status = dialog.querySelector('[role=status]');
   let busy = false;
@@ -524,9 +525,27 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
 
   attachAll.onclick = () => allFiles.click();
   allFiles.onchange = () => {
-    const files = [...allFiles.files].map((file) => ({file, path: file.name}));
+    const files = [...allFiles.files];
     allFiles.value = '';
-    if (!files.length) return;
+    attachAcrossSetups(files);
+  };
+  dropAll.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = attachAll.disabled ? 'none' : 'copy';
+    dropAll.classList.toggle('is-file-drag-over', !attachAll.disabled);
+  });
+  dropAll.addEventListener('dragleave', () => dropAll.classList.remove('is-file-drag-over'));
+  dropAll.addEventListener('drop', (event) => {
+    dropAll.classList.remove('is-file-drag-over');
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    attachAcrossSetups([...event.dataTransfer.files]);
+  });
+
+  function attachAcrossSetups(selection) {
+    if (attachAll.disabled || !selection.length) return;
+    const files = selection.map((file) => ({file, path: file.name}));
     void perform(async () => {
       const handled = new Set();
       for (const [index, {checkCandidates}] of rowActions.entries()) {
@@ -537,7 +556,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       return 'Local attachment complete. See the results for each setup.' +
         (unused.length ? ' No matching pin found for: ' + unused.join(', ') + '.' : '');
     });
-  };
+  }
 
   button.onclick = () => {
     dialog.showModal();

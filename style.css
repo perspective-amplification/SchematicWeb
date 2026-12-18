@@ -93,7 +93,8 @@ aside input[type="checkbox"] { display: inline-block; width: auto; min-height: a
 #spice-setup { min-inline-size: 0; border: var(--pa-border); }
 #model-folder-manager ul { list-style: none; padding: 0; }
 #model-folder-manager > ul > li { overflow-wrap: anywhere; border-bottom: var(--pa-border); padding-block: var(--pa-2); }
-#model-folder-manager > ul > .is-file-drag-over { outline: 2px dashed var(--pa-link); outline-offset: var(--pa-1); }
+#drop-all-model-files { border: var(--pa-border); padding: var(--pa-2); margin-block: var(--pa-2); }
+#drop-all-model-files.is-file-drag-over, #model-folder-manager > ul > .is-file-drag-over { outline: 2px dashed var(--pa-link); outline-offset: var(--pa-1); }
 #model-folder-manager ul ul { margin-block: var(--pa-2); }
 #model-folder-manager label { display: block; margin-block: var(--pa-2); }
 #model-folder-manager li button + button { margin-inline-start: var(--pa-2); }
