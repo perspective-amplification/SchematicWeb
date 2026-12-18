@@ -265,9 +265,29 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     localFiles.hidden = true;
     attachLocal.onclick = () => localFiles.click();
     localFiles.onchange = () => {
-      const files = [...localFiles.files].map((file) => ({file, path: file.name}));
+      const files = [...localFiles.files];
       localFiles.value = '';
-      if (!files.length) return;
+      attachBatch(files);
+    };
+    row.addEventListener('dragover', (event) => {
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+      row.classList.toggle('is-file-drag-over', !busy);
+    });
+    row.addEventListener('dragleave', (event) => {
+      if (!row.contains(event.relatedTarget)) row.classList.remove('is-file-drag-over');
+    });
+    row.addEventListener('drop', (event) => {
+      row.classList.remove('is-file-drag-over');
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      attachBatch([...event.dataTransfer.files]);
+    });
+
+    function attachBatch(selection) {
+      if (busy || !selection.length) return;
+      const files = selection.map((file) => ({file, path: file.name}));
       void perform(async () => {
         scanResults.textContent = 'Checking local model files…';
         try {
@@ -277,7 +297,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
         }
         return '';
       });
-    };
+    }
     const open = document.createElement('a');
     open.href = target.href;
     open.target = '_blank';
