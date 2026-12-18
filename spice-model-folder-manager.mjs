@@ -60,6 +60,8 @@ async function matchSetupModels(setupUrl, readCandidates, reportUnused = false) 
 export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   button.hidden = typeof window.showDirectoryPicker !== 'function';
   const list = dialog.querySelector('ul');
+  const rescanAll = dialog.querySelector('#rescan-all-model-folders');
+  const rowScans = [];
   const status = dialog.querySelector('[role=status]');
   let busy = false;
 
@@ -210,50 +212,57 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       showReadAccess(await folderReadAccess(folder, true));
       restore.disabled = false;
     };
-    rescan.onclick = () => void perform(async () => {
+    async function rescanRow() {
       scanResults.textContent = 'Scanning remembered folder…';
       const permission = await folderReadAccess(folder);
       showReadAccess(permission);
       if (permission !== 'Granted') {
-        scanResults.textContent = 'Read access is required to rescan this folder.';
-        return '';
+        scanResults.textContent = 'Skipped. Read access is required to rescan this folder.';
+        return 'skipped';
       }
       try {
         const results = await matchSetupModels(setup, () => readModelDirectory(folder));
         renderResults(results);
+        return results.some(({pin}) => pin) ? 'unresolved' : 'ready';
       } catch (error) {
         scanResults.textContent = 'Could not complete the model scan. ' + error.message;
+        return 'failed';
       }
-      return '';
-    });
-    function renderResults(results) {
-    const lines = document.createElement('ul');
-    const bulk = document.createElement('button');
-    bulk.type = 'button';
-    bulk.textContent = 'Download and attach missing models';
-    const summary = document.createElement('div');
-    const items = results.map((result) => scanResultLine(result, setup, updateBulk));
-    function updateBulk() {
-      bulk.hidden = !items.some((item) => item.canDownload?.());
     }
-    bulk.onclick = () => void perform(async () => {
-      summary.textContent = 'Checking current setup pins…';
-      try {
-        const current = await fetchPinnedSetup(setup);
-        const saved = new Map((await listModelFiles()).map((file) => [file.id, file]));
-        for (const item of items) {
-          if (item.canDownload?.()) await item.attach(current, undefined, saved);
-        }
-        summary.textContent = 'Download check complete. See the results by pin.';
-      } catch (error) {
-        summary.textContent = 'Could not check downloads. ' + error.message;
-      }
-      updateBulk();
+
+    rescan.onclick = () => void perform(async () => {
+      await rescanRow();
       return '';
     });
-    lines.append(...items.map(({line}) => line));
-    updateBulk();
-    scanResults.replaceChildren(bulk, summary, lines);
+
+    function renderResults(results) {
+      const lines = document.createElement('ul');
+      const bulk = document.createElement('button');
+      bulk.type = 'button';
+      bulk.textContent = 'Download and attach missing models';
+      const summary = document.createElement('div');
+      const items = results.map((result) => scanResultLine(result, setup, updateBulk));
+      function updateBulk() {
+        bulk.hidden = !items.some((item) => item.canDownload?.());
+      }
+      bulk.onclick = () => void perform(async () => {
+        summary.textContent = 'Checking current setup pins…';
+        try {
+          const current = await fetchPinnedSetup(setup);
+          const saved = new Map((await listModelFiles()).map((file) => [file.id, file]));
+          for (const item of items) {
+            if (item.canDownload?.()) await item.attach(current, undefined, saved);
+          }
+          summary.textContent = 'Download check complete. See the results by pin.';
+        } catch (error) {
+          summary.textContent = 'Could not check downloads. ' + error.message;
+        }
+        updateBulk();
+        return '';
+      });
+      lines.append(...items.map(({line}) => line));
+      updateBulk();
+      scanResults.replaceChildren(bulk, summary, lines);
     }
 
     const attachLocal = document.createElement('button');
@@ -432,11 +441,13 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     });
     row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, chooseFolder, localFolder, rememberLabel, scanResults);
     list.append(row);
+    rowScans.push(rescanRow);
   }
 
   async function refresh() {
     const folders = await listModelFolders();
     list.replaceChildren();
+    rowScans.length = 0;
     for (const entry of folders) addRow(entry);
     return list.children.length ? '' : 'No runnable setups have a remembered folder.';
   }
@@ -444,6 +455,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   async function perform(action) {
     if (busy) return false;
     busy = true;
+    rescanAll.disabled = true;
     for (const control of list.querySelectorAll('button, input')) control.disabled = true;
     try {
       status.textContent = await action();
@@ -453,9 +465,20 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       return false;
     } finally {
       busy = false;
+      rescanAll.disabled = !rowScans.length;
       for (const control of list.querySelectorAll('button, input')) control.disabled = false;
     }
   }
+
+  rescanAll.onclick = () => void perform(async () => {
+    const counts = {ready: 0, unresolved: 0, skipped: 0, failed: 0};
+    for (const [index, scan] of rowScans.entries()) {
+      status.textContent = 'Checking setup ' + (index + 1) + ' of ' + rowScans.length + '…';
+      counts[await scan()]++;
+    }
+    return 'Rescan complete · ' + counts.ready + ' ready · ' + counts.unresolved + ' unresolved · ' +
+      counts.skipped + ' skipped · ' + counts.failed + ' failed.';
+  });
 
   button.onclick = () => {
     dialog.showModal();
