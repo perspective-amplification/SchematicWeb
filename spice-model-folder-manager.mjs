@@ -71,6 +71,9 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   const downloadAll = dialog.querySelector('#download-all-model-folders');
   const attachAll = dialog.querySelector('#attach-all-model-folders');
   const allFiles = dialog.querySelector('#attach-all-model-files');
+  const chooseAllFolders = dialog.querySelector('#choose-all-model-folders');
+  const allFolder = dialog.querySelector('#all-model-folder');
+  chooseAllFolders.hidden = !('webkitdirectory' in allFolder);
   const dropAll = dialog.querySelector('#drop-all-model-files');
   const rowActions = [];
   const status = dialog.querySelector('[role=status]');
@@ -489,7 +492,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   async function perform(action) {
     if (busy) return false;
     busy = true;
-    rescanAll.disabled = downloadAll.disabled = attachAll.disabled = true;
+    rescanAll.disabled = downloadAll.disabled = attachAll.disabled = chooseAllFolders.disabled = true;
     for (const control of list.querySelectorAll('button, input')) control.disabled = true;
     try {
       status.textContent = await action();
@@ -499,7 +502,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       return false;
     } finally {
       busy = false;
-      rescanAll.disabled = downloadAll.disabled = attachAll.disabled = !rowActions.length;
+      rescanAll.disabled = downloadAll.disabled = attachAll.disabled = chooseAllFolders.disabled = !rowActions.length;
       for (const control of list.querySelectorAll('button, input')) control.disabled = false;
     }
   }
@@ -529,6 +532,12 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     allFiles.value = '';
     attachFilesAcrossSetups(files);
   };
+  chooseAllFolders.onclick = () => allFolder.click();
+  allFolder.onchange = () => {
+    const files = [...allFolder.files];
+    allFolder.value = '';
+    attachFilesAcrossSetups(files);
+  };
   dropAll.addEventListener('dragover', (event) => {
     if (!event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
@@ -553,7 +562,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
 
   function attachFilesAcrossSetups(selection) {
     if (!selection.length) return;
-    const files = selection.map((file) => ({file, path: file.name}));
+    const files = selection.map((file) => ({file, path: file.webkitRelativePath || file.name}));
     attachAcrossSetups(() => ({files, skipped: []}));
   }
 
