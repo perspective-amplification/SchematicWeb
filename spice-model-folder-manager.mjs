@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Oliver Gardiner
 
 import { listModelFiles, listModelFolders, modelFileRecord, writeAutoRescan, writeModelFiles, writeModelFolder } from './spice-model-library.mjs';
-import { isModelZip, modelFileFromZip } from './spice-model-download.mjs';
+import { downloadModelFile, isModelZip, modelFileFromZip } from './spice-model-download.mjs';
 import { inspectPinnedModels, pinnedSource, readModelDirectory, validateModelPins } from './spice-pinned-model-scan.mjs';
 
 async function folderReadAccess(folder, restore = false) {
@@ -52,7 +52,7 @@ async function rescanSetup(folder, setupUrl) {
   return [...pins.map(([key, pin]) => {
     if (available.has(key)) return {key, message: 'Already available · ' + available.get(key)};
     if (exact.has(key)) return {key, message: 'Exact match saved · ' + exact.get(key).path};
-    return {key, pin, message: issues.get(key) ?? 'Missing from remembered folder.'};
+    return {key, pin, source: pinnedSource(setup, key, pin), message: issues.get(key) ?? 'Missing from remembered folder.'};
   }), ...skipped.map((message) => ({message}))];
 }
 
@@ -62,7 +62,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
   const status = dialog.querySelector('[role=status]');
   let busy = false;
 
-  function scanResultLine({key, pin, message}, setupUrl) {
+  function scanResultLine({key, pin, source, message}, setupUrl) {
     const line = document.createElement('li');
     const feedback = document.createElement('span');
     const show = (text) => { feedback.textContent = key ? key.toUpperCase() + ' · ' + text : text; };
@@ -77,26 +77,46 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     const input = document.createElement('input');
     input.type = 'file';
     input.hidden = true;
-    button.onclick = () => input.click();
-    input.onchange = () => {
-      const selected = input.files[0];
-      input.value = '';
-      if (!selected) return;
+    const download = document.createElement('button');
+    download.type = 'button';
+    download.textContent = 'Download and attach';
+    download.setAttribute('aria-label', 'Download and attach ' + key.toUpperCase());
+    const link = document.createElement('a');
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+
+    function showSource(next) {
+      download.hidden = link.hidden = !next;
+      if (next) {
+        link.href = next.url;
+        link.textContent = next.archive === true ? 'Open ZIP download' : 'Open model download';
+      } else {
+        link.removeAttribute('href');
+      }
+    }
+    showSource(source);
+
+    function attach(selected) {
       void perform(async () => {
         try {
           const {setup, pins} = await fetchPinnedSetup(setupUrl);
           const current = new Map(pins).get(key);
+          const next = current ? pinnedSource(setup, key, current) : null;
+          showSource(next);
           if (current !== pin) {
             pin = current;
             button.hidden = !pin;
-            show(pin ? 'Fingerprint changed. Select a file for the current pin.' : 'This model is no longer pinned.');
+            show(pin ? 'Fingerprint changed. Choose an attachment action for the current pin.' : 'This model is no longer pinned.');
             return '';
           }
           let file = selected;
-          if (isModelZip(file)) {
-            const source = pinnedSource(setup, key, pin);
-            if (source?.archive !== true) throw new Error('No ZIP entry is configured for this pin. Select the extracted model file.');
-            file = await modelFileFromZip(file, source.filename);
+          if (!file) {
+            if (!next) throw new Error('No active download source. Use Attach file or ZIP.');
+            show('Downloading ' + next.filename + '…');
+            file = await downloadModelFile(next.url, next.filename, next.archive === true);
+          } else if (isModelZip(file)) {
+            if (next?.archive !== true) throw new Error('No ZIP entry is configured for this pin. Select the extracted model file.');
+            file = await modelFileFromZip(file, next.filename);
           }
           const entry = await modelFileRecord(file.name, await file.text());
           if (!entry.declarations.some((model) => model.key === key)) {
@@ -106,13 +126,22 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
           await writeModelFiles([entry]);
           show('Exact match saved · ' + entry.filename);
           button.hidden = true;
+          showSource(null);
         } catch (error) {
-          show(error.message);
+          show(error.message + (selected ? '' : ' Use Attach file or ZIP to select a local file.'));
         }
         return '';
       });
+    }
+
+    button.onclick = () => input.click();
+    input.onchange = () => {
+      const selected = input.files[0];
+      input.value = '';
+      if (selected) attach(selected);
     };
-    line.append(' ', button, input);
+    download.onclick = () => attach();
+    line.append(' ', button, input, ' ', download, ' ', link);
     return line;
   }
 
