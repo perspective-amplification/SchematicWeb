@@ -25,7 +25,7 @@ async function fetchPinnedSetup(setupUrl) {
   return {setup, pins};
 }
 
-async function rescanSetup(folder, setupUrl) {
+async function matchSetupModels(setupUrl, readCandidates, reportUnused = false) {
   const {setup, pins} = await fetchPinnedSetup(setupUrl);
   if (!pins.length) return [{message: 'This setup has no pinned models.'}];
 
@@ -36,13 +36,14 @@ async function rescanSetup(folder, setupUrl) {
   const exact = new Map();
   let issues = new Map();
   let skipped = [];
-  if (pending.length) {
-    const directory = await readModelDirectory(folder);
+  if (pending.length || reportUnused) {
+    const directory = await readCandidates();
     skipped = directory.skipped;
-    ({issues} = await inspectPinnedModels(directory.files, pending, {
-      skipped,
+    ({issues} = await inspectPinnedModels(directory.files, reportUnused
+      ? pins.map(([key, pin]) => [key, pin, pinnedSource(setup, key, pin)]) : pending, {
+      skipped, reportUnused,
       onMatch(key, _pin, entry, path) {
-        exact.set(key, {entry, path});
+        if (!available.has(key)) exact.set(key, {entry, path});
         return true;
       },
     }));
@@ -138,7 +139,6 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       }
     }
 
-
     function attachOne(selected) {
       void perform(async () => {
         try {
@@ -219,39 +219,65 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
         return '';
       }
       try {
-        const results = await rescanSetup(folder, setup);
-        const lines = document.createElement('ul');
-        const bulk = document.createElement('button');
-        bulk.type = 'button';
-        bulk.textContent = 'Download and attach missing models';
-        const summary = document.createElement('div');
-        const items = results.map((result) => scanResultLine(result, setup, updateBulk));
-        function updateBulk() {
-          bulk.hidden = !items.some((item) => item.canDownload?.());
-        }
-        bulk.onclick = () => void perform(async () => {
-          summary.textContent = 'Checking current setup pins…';
-          try {
-            const current = await fetchPinnedSetup(setup);
-            const saved = new Map((await listModelFiles()).map((file) => [file.id, file]));
-            for (const item of items) {
-              if (item.canDownload?.()) await item.attach(current, undefined, saved);
-            }
-            summary.textContent = 'Download check complete. See the results by pin.';
-          } catch (error) {
-            summary.textContent = 'Could not check downloads. ' + error.message;
-          }
-          updateBulk();
-          return '';
-        });
-        lines.append(...items.map(({line}) => line));
-        updateBulk();
-        scanResults.replaceChildren(bulk, summary, lines);
+        const results = await matchSetupModels(setup, () => readModelDirectory(folder));
+        renderResults(results);
       } catch (error) {
         scanResults.textContent = 'Could not complete the model scan. ' + error.message;
       }
       return '';
     });
+    function renderResults(results) {
+    const lines = document.createElement('ul');
+    const bulk = document.createElement('button');
+    bulk.type = 'button';
+    bulk.textContent = 'Download and attach missing models';
+    const summary = document.createElement('div');
+    const items = results.map((result) => scanResultLine(result, setup, updateBulk));
+    function updateBulk() {
+      bulk.hidden = !items.some((item) => item.canDownload?.());
+    }
+    bulk.onclick = () => void perform(async () => {
+      summary.textContent = 'Checking current setup pins…';
+      try {
+        const current = await fetchPinnedSetup(setup);
+        const saved = new Map((await listModelFiles()).map((file) => [file.id, file]));
+        for (const item of items) {
+          if (item.canDownload?.()) await item.attach(current, undefined, saved);
+        }
+        summary.textContent = 'Download check complete. See the results by pin.';
+      } catch (error) {
+        summary.textContent = 'Could not check downloads. ' + error.message;
+      }
+      updateBulk();
+      return '';
+    });
+    lines.append(...items.map(({line}) => line));
+    updateBulk();
+    scanResults.replaceChildren(bulk, summary, lines);
+    }
+
+    const attachLocal = document.createElement('button');
+    attachLocal.type = 'button';
+    attachLocal.textContent = 'Attach local files and ZIPs';
+    const localFiles = document.createElement('input');
+    localFiles.type = 'file';
+    localFiles.multiple = true;
+    localFiles.hidden = true;
+    attachLocal.onclick = () => localFiles.click();
+    localFiles.onchange = () => {
+      const files = [...localFiles.files].map((file) => ({file, path: file.name}));
+      localFiles.value = '';
+      if (!files.length) return;
+      void perform(async () => {
+        scanResults.textContent = 'Checking local model files…';
+        try {
+          renderResults(await matchSetupModels(setup, () => ({files, skipped: []}), true));
+        } catch (error) {
+          scanResults.textContent = 'Could not attach local models. ' + error.message;
+        }
+        return '';
+      });
+    };
     const open = document.createElement('a');
     open.href = target.href;
     open.target = '_blank';
@@ -288,7 +314,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       await refresh();
       return 'Folder forgotten.';
     });
-    row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, scanResults);
+    row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, scanResults);
     list.append(row);
   }
 
