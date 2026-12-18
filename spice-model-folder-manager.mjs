@@ -276,9 +276,36 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
     localFolder.type = 'file';
     localFolder.multiple = true;
     localFolder.hidden = true;
-    chooseFolder.hidden = !('webkitdirectory' in localFolder);
+    const supportsFolderInput = 'webkitdirectory' in localFolder;
     localFolder.webkitdirectory = true;
-    chooseFolder.onclick = () => localFolder.click();
+    const rememberSelection = document.createElement('input');
+    rememberSelection.type = 'checkbox';
+    const rememberLabel = document.createElement('label');
+    rememberLabel.append(rememberSelection, ' Replace remembered folder');
+    chooseFolder.hidden = !supportsFolderInput;
+    rememberLabel.hidden = !supportsFolderInput;
+    chooseFolder.onclick = () => {
+      if (!rememberSelection.checked) {
+        localFolder.click();
+        return;
+      }
+      void perform(async () => {
+        const selected = await window.showDirectoryPicker({mode: 'read', id: 'schematicweb-models'});
+        let message;
+        try {
+          await writeModelFolder(selected, setupKey);
+          folder = selected;
+          name.textContent = 'Folder: ' + folder.name;
+          showReadAccess(await folderReadAccess(folder));
+          message = 'Remembered folder updated.';
+        } catch {
+          message = 'Could not save the folder association. The scan results are shown below.';
+        }
+        rememberSelection.checked = false;
+        await checkCandidates(() => readModelDirectory(selected));
+        return message;
+      });
+    };
     localFolder.onchange = () => {
       const files = [...localFolder.files];
       localFolder.value = '';
@@ -314,17 +341,22 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       attachCandidates(() => ({files, skipped: []}));
     }
 
+    async function checkCandidates(readCandidates) {
+      scanResults.textContent = 'Checking local model files…';
+      try {
+        renderResults(await matchSetupModels(setup, readCandidates, true));
+      } catch (error) {
+        scanResults.textContent = 'Could not attach local models. ' + error.message;
+      }
+    }
+
     function attachCandidates(readCandidates) {
       void perform(async () => {
-        scanResults.textContent = 'Checking local model files…';
-        try {
-          renderResults(await matchSetupModels(setup, readCandidates, true));
-        } catch (error) {
-          scanResults.textContent = 'Could not attach local models. ' + error.message;
-        }
+        await checkCandidates(readCandidates);
         return '';
       });
     }
+
     const open = document.createElement('a');
     open.href = target.href;
     open.target = '_blank';
@@ -361,7 +393,7 @@ export function setupModelFolderManager(button, dialog, linkedSetupAsset) {
       await refresh();
       return 'Folder forgotten.';
     });
-    row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, chooseFolder, localFolder, scanResults);
+    row.append(heading, paths, name, access, open, label, change, forget, restore, rescan, attachLocal, localFiles, chooseFolder, localFolder, rememberLabel, scanResults);
     list.append(row);
   }
 
