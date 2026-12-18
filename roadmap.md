@@ -59,7 +59,7 @@ The [Stage 5 pilot report](docs/design/stage-5-pilot.md) records the completed C
 - Gargleblaster exercised Standard and Hand-drawn SVG export at publication size, including font fallback.
 - Vortex Drive met all three performance targets in both browsers. The first-selection canvas shift was fixed and retested in Chrome and Firefox.
 
-SchematicWeb has been released alongside Qt on a stable HTTPS origin. The maintainer confirmed that the v15 round trip worked in both editors and that the Save workflow was suitable for routine use. Qt remains available for interoperability and `schematic-cli` remains the batch exporter.
+SchematicWeb is now the default editor for `.schematic` files. The maintainer confirmed that the v15 round trip worked in both editors and that the Save workflow was suitable for routine use. The Qt desktop app is deprecated, and existing desktop releases remain available for interoperability. The `schematic-cli` tool remains available for batch SVG export. [Qt desktop deprecation](https://github.com/perspective-amplification/schematic/pull/1)
 
 The pilot report leaves a complete real-drawing publication cycle and native OS clipboard permission checks open. Record those separately when exercised.
 
