@@ -7,6 +7,7 @@
         "capacitor.json",
         "electrolytic-capacitor.json",
         "potentiometer.json",
+        "dual-gang-potentiometer.json",
         "preset-resistor.json",
         "inductor.json",
         "speaker.json"

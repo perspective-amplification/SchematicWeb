@@ -1,0 +1,37 @@
+{
+  "id": "Potentiometer.DualGang",
+  "name": "Dual-gang Potentiometer",
+  "category": "Passives",
+  "referencePrefix": "VR",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Line","points":[[-30,-20],[-30,-10]]},
+    {"kind":"Line","points":[[-30,10],[-30,20]]},
+    {"kind":"Polygon","points":[[-35,-10],[-35,10],[-25,10],[-25,-10]],"filled":true},
+    {"kind":"Line","points":[[-50,0],[-35,0]]},
+    {"kind":"Polygon","points":[[-43,-4],[-35,0],[-43,4]],"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[-30,-6],[-30,5]]},
+    {"kind":"Polygon","points":[[-32,2],[-30,6],[-28,2]],"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[30,-20],[30,-10]]},
+    {"kind":"Line","points":[[30,10],[30,20]]},
+    {"kind":"Polygon","points":[[35,-10],[35,10],[25,10],[25,-10]],"filled":true},
+    {"kind":"Line","points":[[50,0],[35,0]]},
+    {"kind":"Polygon","points":[[43,-4],[35,0],[43,4]],"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[30,-6],[30,5]]},
+    {"kind":"Polygon","points":[[32,2],[30,6],[28,2]],"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[-22,0],[-18,0]]},
+    {"kind":"Line","points":[[-14,0],[-10,0]]},
+    {"kind":"Line","points":[[-6,0],[-2,0]]},
+    {"kind":"Line","points":[[2,0],[6,0]]},
+    {"kind":"Line","points":[[10,0],[14,0]]},
+    {"kind":"Line","points":[[18,0],[22,0]]}
+  ],
+  "terminals": [
+    {"name":"a_1","x":-30,"y":-20},
+    {"name":"a_2","x":-30,"y":20},
+    {"name":"a_wiper","x":-50,"y":0},
+    {"name":"b_1","x":30,"y":-20},
+    {"name":"b_2","x":30,"y":20},
+    {"name":"b_wiper","x":50,"y":0}
+  ]
+}
