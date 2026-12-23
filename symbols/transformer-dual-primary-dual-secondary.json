@@ -1,0 +1,37 @@
+{
+  "id": "Transformer.DualPrimaryDualSecondary",
+  "name": "Dual-primary Dual-secondary Transformer",
+  "category": "Passives",
+  "referencePrefix": "X",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Line","points":[[-40,-40],[-14,-40]]},
+    {"kind":"Path","segments":[["M",-14,-40],["C",-7,-40,-7,-30,-14,-30],["C",-7,-30,-7,-20,-14,-20],["C",-7,-20,-7,-10,-14,-10]]},
+    {"kind":"Line","points":[[-14,-10],[-40,-10]]},
+    {"kind":"Circle","points":[[-22,-34]],"radius":2,"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[-40,10],[-14,10]]},
+    {"kind":"Path","segments":[["M",-14,10],["C",-7,10,-7,20,-14,20],["C",-7,20,-7,30,-14,30],["C",-7,30,-7,40,-14,40]]},
+    {"kind":"Line","points":[[-14,40],[-40,40]]},
+    {"kind":"Circle","points":[[-22,16]],"radius":2,"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[40,-40],[14,-40]]},
+    {"kind":"Path","segments":[["M",14,-40],["C",7,-40,7,-30,14,-30],["C",7,-30,7,-20,14,-20],["C",7,-20,7,-10,14,-10]]},
+    {"kind":"Line","points":[[14,-10],[40,-10]]},
+    {"kind":"Circle","points":[[22,-34]],"radius":2,"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[40,10],[14,10]]},
+    {"kind":"Path","segments":[["M",14,10],["C",7,10,7,20,14,20],["C",7,20,7,30,14,30],["C",7,30,7,40,14,40]]},
+    {"kind":"Line","points":[[14,40],[40,40]]},
+    {"kind":"Circle","points":[[22,16]],"radius":2,"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[-3,-40],[-3,40]]},
+    {"kind":"Line","points":[[3,-40],[3,40]]}
+  ],
+  "terminals": [
+    {"name":"p1_dot","x":-40,"y":-40},
+    {"name":"p1_undot","x":-40,"y":-10},
+    {"name":"p2_dot","x":-40,"y":10},
+    {"name":"p2_undot","x":-40,"y":40},
+    {"name":"s1_dot","x":40,"y":-40},
+    {"name":"s1_undot","x":40,"y":-10},
+    {"name":"s2_dot","x":40,"y":10},
+    {"name":"s2_undot","x":40,"y":40}
+  ]
+}
