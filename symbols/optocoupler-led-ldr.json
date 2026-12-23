@@ -1,0 +1,52 @@
+{
+  "id": "Optocoupler.LEDLDR",
+  "name": "LED/LDR Optocoupler",
+  "category": "Semiconductors/Optocouplers",
+  "referencePrefix": "U",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Polygon","points":[[-30,-25],[30,-25],[30,25],[-30,25]]},
+    {"kind":"Line","points":[[-50,-20],[-15,-20]]},
+    {"kind":"Line","points":[[-15,20],[-50,20]]},
+    {"kind":"Line","points":[[15,-20],[50,-20]]},
+    {"kind":"Line","points":[[15,20],[50,20]]},
+    {"kind":"Line","points":[[-15,-20],[-15,-5]]},
+    {"kind":"Line","points":[[-15,5],[-15,20]]},
+    {"kind":"Polygon","points":[[-10,-5],[-20,-5],[-15,5]]},
+    {"kind":"Line","points":[[-10,5],[-20,5]]},
+    {"kind":"Line","points":[[-6,-5],[6,-5]]},
+    {"kind":"Polygon","points":[[6,-5],[2,-7],[2,-3]],"filled":true,"fillColor":"black"},
+    {"kind":"Line","points":[[-6,5],[6,5]]},
+    {"kind":"Polygon","points":[[6,5],[2,3],[2,7]],"filled":true,"fillColor":"black"},
+    {
+      "filled": true,
+      "kind": "Polygon",
+      "points": [
+        [
+          20,
+          -10
+        ],
+        [
+          20,
+          10
+        ],
+        [
+          10,
+          10
+        ],
+        [
+          10,
+          -10
+        ]
+      ]
+    },
+    {"kind":"Line","points":[[15,-20],[15,-10]]},
+    {"kind":"Line","points":[[15,10],[15,20]]}
+  ],
+  "terminals": [
+    {"name":"led_anode","x":-50,"y":-20},
+    {"name":"led_cathode","x":-50,"y":20},
+    {"name":"ldr_1","x":50,"y":-20},
+    {"name":"ldr_2","x":50,"y":20}
+  ]
+}

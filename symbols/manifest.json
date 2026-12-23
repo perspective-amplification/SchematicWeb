@@ -27,6 +27,13 @@
           ]
         },
         {
+          "name": "Optocouplers",
+          "symbols": [
+            "optocoupler-led-ldr.json",
+            "optocoupler-photovoltaic.json"
+          ]
+        },
+        {
           "name": "Transistors",
           "symbols": [
             "pnp.json",

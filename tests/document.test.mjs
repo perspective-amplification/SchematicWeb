@@ -48,7 +48,7 @@ test('all supported versions migrate and reopen as self-contained v15', () => {
 
 test('manifest includes open strokes, paths, centred values and hidden layouts', () => {
   const symbols = [...library.values()];
-  assert.equal(library.size, 80);
+  assert.equal(library.size, 82);
   for (const kind of ['Line', 'Polyline', 'Polygon', 'Circle', 'Path']) {
     assert.ok(symbols.some((symbol) => symbol.primitives.some((primitive) => primitive.kind === kind)));
   }
