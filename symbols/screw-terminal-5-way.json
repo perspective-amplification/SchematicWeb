@@ -1,0 +1,36 @@
+{
+  "id": "ScrewTerminal.5Way",
+  "name": "5-way Screw Terminal",
+  "category": "Connectors",
+  "referencePrefix": "CN",
+  "primitives": [
+    {"kind":"Polygon","points":[[-10,-49],[12,-49],[12,49],[-10,49]],"filled":true},
+    {"kind":"Line","points":[[-10,-30],[12,-30]]},
+    {"kind":"Line","points":[[-10,-10],[12,-10]]},
+    {"kind":"Line","points":[[-10,10],[12,10]]},
+    {"kind":"Line","points":[[-10,30],[12,30]]},
+    {"kind":"Line","points":[[5,-40],[30,-40]]},
+    {"kind":"Circle","points":[[0,-40]],"radius":5,"filled":true},
+    {"kind":"Line","points":[[-3,-37],[3,-43]]},
+    {"kind":"Line","points":[[5,-20],[30,-20]]},
+    {"kind":"Circle","points":[[0,-20]],"radius":5,"filled":true},
+    {"kind":"Line","points":[[-3,-17],[3,-23]]},
+    {"kind":"Line","points":[[5,0],[30,0]]},
+    {"kind":"Circle","points":[[0,0]],"radius":5,"filled":true},
+    {"kind":"Line","points":[[-3,3],[3,-3]]},
+    {"kind":"Line","points":[[5,20],[30,20]]},
+    {"kind":"Circle","points":[[0,20]],"radius":5,"filled":true},
+    {"kind":"Line","points":[[-3,23],[3,17]]},
+    {"kind":"Line","points":[[5,40],[30,40]]},
+    {"kind":"Circle","points":[[0,40]],"radius":5,"filled":true},
+    {"kind":"Line","points":[[-3,43],[3,37]]}
+  ],
+  "terminals": [
+    {"name":"1","x":30,"y":-40},
+    {"name":"2","x":30,"y":-20},
+    {"name":"3","x":30,"y":0},
+    {"name":"4","x":30,"y":20},
+    {"name":"5","x":30,"y":40}
+  ],
+  "showsReference": true
+}

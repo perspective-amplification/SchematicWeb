@@ -115,6 +115,7 @@
       "symbols": [
         "jack.json",
         "screw-terminal-2-way.json",
+        "screw-terminal-5-way.json",
         "barrel-jack-55.json",
         "barrel-jack-55-switched.json",
         "mono-jack-635.json",
