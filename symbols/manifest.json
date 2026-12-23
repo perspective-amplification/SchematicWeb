@@ -115,7 +115,9 @@
         "switch-spst.json",
         "switch-spdt.json",
         "switch-dpdt.json",
-        "switch-3pdt.json"
+        "switch-3pdt.json",
+        "relay-dpdt-contacts.json",
+        "relay-coil.json"
       ]
     },
     {

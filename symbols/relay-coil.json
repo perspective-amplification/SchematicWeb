@@ -1,0 +1,17 @@
+{
+  "id": "Relay.Coil",
+  "name": "Relay Coil",
+  "category": "Switches",
+  "referencePrefix": "K",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Line","points":[[-20,0],[-12,0]]},
+    {"kind":"Polygon","points":[[-12,-7],[12,-7],[12,7],[-12,7]]},
+    {"kind":"Path","segments":[["M",-12,0],["C",-12,-5,-4,-5,-4,0],["C",-4,-5,4,-5,4,0],["C",4,-5,12,-5,12,0]]},
+    {"kind":"Line","points":[[12,0],[20,0]]}
+  ],
+  "terminals": [
+    {"name":"A1","x":-20,"y":0},
+    {"name":"A2","x":20,"y":0}
+  ]
+}
