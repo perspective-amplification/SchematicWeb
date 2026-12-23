@@ -113,7 +113,9 @@
       "name": "Switches",
       "symbols": [
         "switch-spst.json",
-        "switch-spdt.json"
+        "switch-spdt.json",
+        "switch-dpdt.json",
+        "switch-3pdt.json"
       ]
     },
     {

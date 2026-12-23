@@ -1,0 +1,37 @@
+{
+  "id": "Switch.DPDT",
+  "name": "DPDT Switch",
+  "category": "Switches",
+  "referencePrefix": "SW",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Line","points":[[-20,-20],[-8,-20]]},
+    {"kind":"Line","points":[[-8,-20],[7,-30]]},
+    {"kind":"Circle","points":[[-8,-20]],"radius":1.8,"filled":true},
+    {"kind":"Line","points":[[8,-30],[20,-30]]},
+    {"kind":"Circle","points":[[8,-30]],"radius":1.8,"filled":true},
+    {"kind":"Line","points":[[8,-10],[20,-10]]},
+    {"kind":"Circle","points":[[8,-10]],"radius":1.8,"filled":true},
+    {"kind":"Line","points":[[-20,20],[-8,20]]},
+    {"kind":"Line","points":[[-8,20],[7,10]]},
+    {"kind":"Circle","points":[[-8,20]],"radius":1.8,"filled":true},
+    {"kind":"Line","points":[[8,10],[20,10]]},
+    {"kind":"Circle","points":[[8,10]],"radius":1.8,"filled":true},
+    {"kind":"Line","points":[[8,30],[20,30]]},
+    {"kind":"Circle","points":[[8,30]],"radius":1.8,"filled":true},
+    {"kind":"Line","points":[[0,-23],[0,-20]]},
+    {"kind":"Line","points":[[0,-17],[0,-14]]},
+    {"kind":"Line","points":[[0,-11],[0,-8]]},
+    {"kind":"Line","points":[[0,-5],[0,-2]]},
+    {"kind":"Line","points":[[0,1],[0,4]]},
+    {"kind":"Line","points":[[0,7],[0,10]]}
+  ],
+  "terminals": [
+    {"name":"a_common","x":-20,"y":-20},
+    {"name":"a_throw1","x":20,"y":-30},
+    {"name":"a_throw2","x":20,"y":-10},
+    {"name":"b_common","x":-20,"y":20},
+    {"name":"b_throw1","x":20,"y":10},
+    {"name":"b_throw2","x":20,"y":30}
+  ]
+}
