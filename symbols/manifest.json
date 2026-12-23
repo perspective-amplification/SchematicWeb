@@ -76,7 +76,9 @@
               "symbols": [
                 "switched-capacitor-inverter.json",
                 "switched-capacitor-inverter-no-pin-numbers.json",
-                "three-terminal-regulator.json"
+                "three-terminal-regulator.json",
+                "precision-shunt-reference.json",
+                "buck-regulator.json"
               ]
             }
           ]

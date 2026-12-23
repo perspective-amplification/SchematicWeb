@@ -1,0 +1,22 @@
+{
+  "id": "Reference.Shunt",
+  "name": "Precision Shunt Reference",
+  "category": "Semiconductors/ICs/Power Management",
+  "referencePrefix": "U",
+  "showsReference": true,
+  "primitives": [
+    {"kind":"Polygon","points":[[-12,-15],[15,-15],[15,15],[-12,15]],"filled":true},
+    {"kind":"Line","points":[[0,20],[0,5]]},
+    {"kind":"Line","points":[[0,-5],[0,-20]]},
+    {"kind":"Polygon","points":[[-5,5],[5,5],[0,-5]]},
+    {"kind":"Line","points":[[-5,-5],[5,-5]]},
+    {"kind":"Polyline","points":[[7,-11.5],[7,-6.5]]},
+    {"kind":"Polyline","points":[[10,-11.5],[7,-9],[10,-6.5]]},
+    {"kind":"Polyline","points":[[7,11.5],[7,7.5],[8,6.5],[9,6.5],[10,7.5],[10,11.5]]},
+    {"kind":"Polyline","points":[[7,9.5],[10,9.5]]}
+  ],
+  "terminals": [
+    {"name":"K","x":0,"y":-20},
+    {"name":"A","x":0,"y":20}
+  ]
+}
