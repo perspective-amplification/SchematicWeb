@@ -1,0 +1,21 @@
+{
+  "id": "ScrewTerminal.2Way",
+  "name": "2-way Screw Terminal",
+  "category": "Connectors",
+  "referencePrefix": "CN",
+  "primitives": [
+    {"kind":"Polygon","points":[[-10,-19],[12,-19],[12,19],[-10,19]],"filled":true},
+    {"kind":"Line","points":[[-10,0],[12,0]]},
+    {"kind":"Line","points":[[5,-10],[30,-10]]},
+    {"kind":"Circle","points":[[0,-10]],"radius":5,"filled":true},
+    {"kind":"Line","points":[[-3,-7],[3,-13]]},
+    {"kind":"Line","points":[[5,10],[30,10]]},
+    {"kind":"Circle","points":[[0,10]],"radius":5,"filled":true},
+    {"kind":"Line","points":[[-3,13],[3,7]]}
+  ],
+  "terminals": [
+    {"name":"1","x":30,"y":-10},
+    {"name":"2","x":30,"y":10}
+  ],
+  "showsReference": true
+}

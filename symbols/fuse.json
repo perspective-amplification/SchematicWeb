@@ -1,0 +1,15 @@
+{
+  "id": "Fuse",
+  "name": "Fuse",
+  "category": "Passives",
+  "referencePrefix": "F",
+  "primitives": [
+    {"kind":"Polygon","points":[[-10,-4],[10,-4],[10,4],[-10,4]],"filled":true},
+    {"kind":"Line","points":[[-20,0],[20,0]]}
+  ],
+  "terminals": [
+    {"name":"1","x":-20,"y":0},
+    {"name":"2","x":20,"y":0}
+  ],
+  "showsReference": true
+}
